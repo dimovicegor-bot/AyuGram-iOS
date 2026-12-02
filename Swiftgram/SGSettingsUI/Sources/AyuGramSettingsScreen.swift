@@ -24,7 +24,7 @@ private enum AyuScreenToggle: Equatable {
     case history, premium
     case scheduleInGhost, disableAds, disableLinkWarning, disableGreeting, dimDeleted, repeatMessage, confirmStickers, confirmGifs, confirmRead
     case anonymousStats, assistantBubble, disableLiquidGlass, chatCopilot, styleLearning
-    case checkLinks, scriptGuard, sessionGuard
+    case checkLinks, scriptGuard, sessionGuard, cap60
 }
 
 private enum AyuScreenLink: Equatable {
@@ -206,6 +206,9 @@ private func ayuScreenEntries(data: PresentationData, privacy: AyuGramPrivacySet
         entries.append(.link(id: 620, section: .client, link: .appearance, symbol: "paintbrush.fill", tint: .pink, title: data.strings.Appearance_Title, label: ""))
         entries.append(.toggle(id: 630, section: .client, key: .disableLiquidGlass, symbol: "drop.fill", tint: .teal, title: s("Ayu.DisableLiquidGlass"), subtitle: s("Ayu.DisableLiquidGlassInfo") + (extra.disableLiquidGlass != AyuLegacyUI.isEnabled ? "\n" + s("Ayu.RestartPending") : ""), value: extra.disableLiquidGlass, enabled: true))
     }
+    if UIScreen.main.maximumFramesPerSecond > 60 {
+        entries.append(.toggle(id: 640, section: .client, key: .cap60, symbol: "battery.75percent", tint: .green, title: s("Ayu.Power.Cap60"), subtitle: s("Ayu.Power.Cap60Info"), value: AyuGramPower.cap60, enabled: true))
+    }
     entries.append(.footer(id: 650, section: .client, text: s("Ayu.LocalOnly")))
 
     let security = AyuGramSecurity.shared
@@ -261,6 +264,9 @@ private func ayuScreenApplyToggle(context: AccountContext, key: AyuScreenToggle,
     case .confirmRead: settings.updateExtra { $0.confirmReadReceipt = value }
     case .anonymousStats: settings.updateExtra { $0.anonymousStats = value }
     case .checkLinks: AyuGramLinkSafety.checkLinks = value
+    case .cap60:
+        AyuGramPower.cap60 = value
+        NotificationCenter.default.post(name: AyuGramSettings.didChange, object: nil)
     case .scriptGuard: AyuGramLinkSafety.scriptGuard = value
     case .sessionGuard: AyuGramLinkSafety.sessionGuard = value
     case .assistantBubble: settings.updateExtra { $0.assistantBubble = value }
@@ -639,6 +645,7 @@ private let ayuDeepToggles: [(String, AyuScreenToggle, String, Bool)] = [
     ("stylelearning", .styleLearning, "Ayu.AIStyleLearn", false),
     ("localpremium", .premium, "Ayu.LocalPremium", false),
     ("anonymousstats", .anonymousStats, "Ayu.AnonymousStats", false),
+    ("cap60", .cap60, "Ayu.Power.Cap60", false),
     ("checklinks", .checkLinks, "Ayu.Guard.CheckLinks", false),
     ("scriptguard", .scriptGuard, "Ayu.Guard.Script", false),
     ("sessionguard", .sessionGuard, "Ayu.Guard.Session", false),

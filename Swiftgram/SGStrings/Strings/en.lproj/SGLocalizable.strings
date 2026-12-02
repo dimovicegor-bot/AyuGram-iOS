@@ -961,3 +961,5 @@
 "Ayu.Hidden.Revealed" = "Hidden chats are shown";
 "Ayu.Hidden.Conceal" = "Hide secret chats";
 "Ayu.Hidden.Info" = "Hidden chats disappear from the chat list, folders, search and notifications. To show them, type your secret phrase in chat search. Each phrase has its own set of chats. They hide again when the app goes to the background. Everything is stored only on this device.";
+"Ayu.Power.Cap60" = "Limit to 60 Hz";
+"Ayu.Power.Cap60Info" = "AyuGram animations and list scrolling run at 60 frames instead of 120. Less heat and battery use on ProMotion screens.";
