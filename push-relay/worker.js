@@ -10,7 +10,7 @@ import { sharedCache } from './memcache.js';
 import { GUIDE, GUIDE_VERSION } from './guide.js';
 import { handleBadges, handleCryptoPayHook, handleRocketHook, checkBadgePayments } from './badges.js';
 import { handleStats, ipTag } from './stats.js';
-import { handleBot, snapshotDownloads } from './bot.js';
+import { handleBot } from './bot.js';
 import { handleProfile } from './profile.js';
 import { handleMarket, isMarketRequest, marketSweep } from './market.js';
 import { handleLinks } from './links.js';
@@ -1515,9 +1515,6 @@ export default {
 
   async scheduled(event, env, ctx) {
     ctx.waitUntil(checkBadgePayments(env).catch((error) => console.log('badge payments not checked: ' + error)));
-    if (new Date(event.scheduledTime || Date.now()).getUTCMinutes() < 2) {
-      ctx.waitUntil(snapshotDownloads(env).catch((error) => console.log('downloads not counted: ' + error)));
-    }
   },
 };
 

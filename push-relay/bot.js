@@ -183,61 +183,14 @@ async function linkCommand(env, owner, text) {
   await telegram(env, 'sendMessage', { chat_id: owner, text: response && response.ok ? (remove ? '✅ Убран из опасных: ' : '⛔ Добавлен в опасные: ') + host : 'Не получилось, попробуй ещё раз', link_preview_options: { is_disabled: true } });
 }
 
-export async function releaseDownloads(env) {
-  let total = 0;
-  for (let page = 1; page <= 10; page += 1) {
-    const headers = { 'user-agent': 'ayugram-relay', accept: 'application/vnd.github+json' };
-    if (env.GITHUB_TOKEN) {
-      headers.authorization = 'Bearer ' + env.GITHUB_TOKEN;
-    }
-    const response = await fetch('https://api.github.com/repos/' + OFFICIAL_REPO + '/releases?per_page=100&page=' + page, { headers });
-    if (!response.ok) {
-      return page === 1 ? null : total;
-    }
-    const list = await response.json();
-    for (const release of list) {
-      for (const asset of release.assets || []) {
-        if (/\.ipa$/i.test(asset.name || '')) {
-          total += asset.download_count || 0;
-        }
-      }
-    }
-    if (list.length < 100) {
-      break;
-    }
-  }
-  return total;
-}
-
-export async function snapshotDownloads(env) {
-  const total = await releaseDownloads(env);
-  if (total === null) {
-    return null;
-  }
-  const response = await stats(env, '/growth/downloads', 'POST', { total });
-  return response && response.ok ? response.json() : null;
-}
-
-function signed(value) {
-  return value === null || value === undefined ? '—' : (value > 0 ? '+' : '') + value;
-}
-
 function growthText(data) {
-  const lines = ['📈 Рост AyuGram', '', '🆕 Новые установки', 'сегодня: ' + data.newToday, 'за 7 дней: ' + data.newWeek, 'за 30 дней: ' + data.newMonth, 'за всё время: ' + data.newTotal, '', '👥 Активные', 'за сутки: ' + data.active1d, 'за 7 дней: ' + data.active7d, 'живых (заходили за 60 дней): ' + data.alive, '', '⬇️ Скачивания IPA (GitHub)'];
-  if (data.downloads === null || data.downloads === undefined) {
-    lines.push('нет данных');
-  } else {
-    lines.push('сегодня: ' + signed(data.downloadsToday), 'за 7 дней: ' + signed(data.downloadsWeek), 'за 30 дней: ' + signed(data.downloadsMonth), 'за всё время: ' + data.downloads);
-    if (data.downloadsWeek === null && data.trackedSince) {
-      lines.push('(считаю по дням с ' + data.trackedSince + ')');
-    }
-  }
+  const lines = ['📈 Рост AyuGram', '', '🆕 Новые установки (уникальные аккаунты, переустановки не считаются)', 'сегодня: ' + data.newToday, 'за 7 дней: ' + data.newWeek, 'за 30 дней: ' + data.newMonth, 'за всё время: ' + data.newTotal, '', '👥 Активные', 'за сутки: ' + data.active1d, 'за 7 дней: ' + data.active7d, 'живых (заходили за 60 дней): ' + data.alive];
   lines.push('', '📅 Новые по дням');
   const peak = Math.max(1, ...data.perDay.map((item) => item.count));
   for (const item of data.perDay) {
     lines.push(item.day.slice(5).split('-').reverse().join('.') + '  ' + '▇'.repeat(item.count ? Math.max(1, Math.round(item.count * 12 / peak)) : 0) + ' ' + item.count);
   }
-  lines.push('', 'Установки считаются по анонимной статистике приложения (если она включена), скачивания — по счётчику GitHub.');
+  lines.push('', 'Считается по анонимной статистике приложения: установка засчитывается, когда в ней впервые появляется аккаунт, которого раньше не было ни в одной установке.');
   return lines.join('\n').slice(0, 4000);
 }
 
@@ -634,11 +587,8 @@ export async function handleBot(request, env, ctx) {
         const pending = await marketPendingText(env);
         await telegram(env, 'sendMessage', { chat_id: owner, text: pending.text, link_preview_options: { is_disabled: true }, reply_markup: pending.markup });
       } else if (/^\/(growth|stats)(\s|$|@)/.test(message.text)) {
-        let data = await snapshotDownloads(env);
-        if (!data) {
-          const response = await stats(env, '/growth', 'GET');
-          data = response && response.ok ? await response.json() : null;
-        }
+        const response = await stats(env, '/growth', 'GET');
+        const data = response && response.ok ? await response.json() : null;
         await telegram(env, 'sendMessage', { chat_id: owner, text: data ? growthText(data) : 'Не получилось, попробуй ещё раз' });
       } else if (message.text.startsWith('/bans') || message.text.startsWith('/blocks')) {
         await sendBans(env, owner);
@@ -685,7 +635,7 @@ export async function handleBot(request, env, ctx) {
           await telegram(env, 'sendMessage', { chat_id: owner, text: '⛔ Готово. Причина: ' + note });
         }
       } else if (message.text.startsWith('/start')) {
-        await telegram(env, 'sendMessage', { chat_id: owner, text: 'Готов. Жалобы на скам и заявки в маркетплейс плагинов приходят сюда. /bans — список банов и блокировок с кнопками снятия. /market — плагины, которые ждут проверки. /stats — рост: новые установки и скачивания за день, неделю и всё время. /links — опасные домены, /blocklink домен — добавить, /unblocklink домен — убрать. /blockrepo владелец/репо причина — заблокировать все сборки из чужого репозитория, /unblockrepo — снять.' });
+        await telegram(env, 'sendMessage', { chat_id: owner, text: 'Готов. Жалобы на скам и заявки в маркетплейс плагинов приходят сюда. /bans — список банов и блокировок с кнопками снятия. /market — плагины, которые ждут проверки. /stats — рост: новые установки за день, неделю и всё время. /links — опасные домены, /blocklink домен — добавить, /unblocklink домен — убрать. /blockrepo владелец/репо причина — заблокировать все сборки из чужого репозитория, /unblockrepo — снять.' });
       }
     }
   })().catch((error) => console.log('bot update failed: ' + error));
