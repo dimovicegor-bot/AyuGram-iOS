@@ -549,6 +549,8 @@ async function handleVerify(env, request) {
   await telegram(env, 'answerCallbackQuery', { callback_query_id: request.query.id, text: text.split('\n')[0], show_alert: result.status !== 'verified' });
 }
 
+let menuCleared = false;
+
 export async function handleBot(request, env, ctx) {
   if (request.method !== 'POST' || !env.REPORT_BOT_TOKEN || !env.REPORT_CHAT_ID) {
     return new Response('not found\n', { status: 404 });
@@ -580,6 +582,12 @@ export async function handleBot(request, env, ctx) {
     return new Response('ok\n');
   }
   const work = (async () => {
+    if (!menuCleared) {
+      menuCleared = true;
+      await telegram(env, 'deleteMyCommands', {});
+      await telegram(env, 'deleteMyCommands', { scope: { type: 'chat', chat_id: owner } });
+      await telegram(env, 'setChatMenuButton', { chat_id: owner, menu_button: { type: 'default' } });
+    }
     if (query) {
       await handleCallback(env, query);
     } else if (message && message.chat && String(message.chat.id) === owner && typeof message.text === 'string') {
