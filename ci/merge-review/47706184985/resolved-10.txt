@@ -1,0 +1,29 @@
+submodules/Postbox/Sources/SeedConfiguration.swift
+diff --git a/submodules/Postbox/Sources/SeedConfiguration.swift b/submodules/Postbox/Sources/SeedConfiguration.swift
+index 5f196c1a7a0..d3baf65fd76 100644
+--- a/submodules/Postbox/Sources/SeedConfiguration.swift
++++ b/submodules/Postbox/Sources/SeedConfiguration.swift
+@@ -49,6 +49,7 @@ public final class SeedConfiguration {
+     public let chatMessagesNamespaces: Set<MessageId.Namespace>
+     public let getGlobalNotificationSettings: (Transaction) -> PostboxGlobalNotificationSettings?
+     public let defaultGlobalNotificationSettings: PostboxGlobalNotificationSettings
++    public let mergeLocalMessageAttributes: (String, [MessageAttribute], inout [MessageAttribute]) -> Void
+     public let mergeMessageAttributes: ([MessageAttribute], inout [MessageAttribute]) -> Void
+     public let decodeMessageThreadInfo: (CodableEntry) -> Message.AssociatedThreadInfo?
+     public let decodeAutoremoveTimeout: (CachedPeerData) -> Int32?
+@@ -115,6 +116,7 @@ public final class SeedConfiguration {
+         automaticThreadIndexInfo: @escaping (PeerId, Int64) -> StoredMessageHistoryThreadInfo?,
+         customTagsFromAttributes: @escaping ([MessageAttribute]) -> [MemoryBuffer],
+         displaySavedMessagesAsTopicListPreferencesKey: ValueBoxKey,
++        mergeLocalMessageAttributes: @escaping (String, [MessageAttribute], inout [MessageAttribute]) -> Void = { _, _, _ in },
+         messageCounterNamespace: MessageId.Namespace = 0,
+         messageCounterKinds: @escaping (MessageId, [MessageAttribute], [Media]) -> MessageCounterKind = { _, _, _ in [] },
+         legacyMessageCounterTags: [MessageCounterKind: MessageTags] = [:],
+@@ -142,6 +144,7 @@ public final class SeedConfiguration {
+         self.getGlobalNotificationSettings = getGlobalNotificationSettings
+         self.defaultGlobalNotificationSettings = defaultGlobalNotificationSettings
+         self.mergeMessageAttributes = mergeMessageAttributes
++        self.mergeLocalMessageAttributes = mergeLocalMessageAttributes
+         self.decodeMessageThreadInfo = decodeMessageThreadInfo
+         self.decodeAutoremoveTimeout = decodeAutoremoveTimeout
+         self.decodeDisplayPeerAsRegularChat = decodeDisplayPeerAsRegularChat

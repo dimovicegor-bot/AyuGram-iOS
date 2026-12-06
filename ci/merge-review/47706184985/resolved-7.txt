@@ -1,0 +1,13 @@
+submodules/ContactListUI/Sources/ContactsController.swift
+diff --git a/submodules/ContactListUI/Sources/ContactsController.swift b/submodules/ContactListUI/Sources/ContactsController.swift
+index 73f7d43be9e..cd00151f86a 100644
+--- a/submodules/ContactListUI/Sources/ContactsController.swift
++++ b/submodules/ContactListUI/Sources/ContactsController.swift
+@@ -87,6 +87,7 @@ public class ContactsController: ViewController {
+     
+     private let sortButton: ContactsSortButton
+     let mode: ContactsControllerMode
++    public var isTab = false
+     
+     public init(context: AccountContext, mode: ContactsControllerMode = .tab) {
+         self.context = context

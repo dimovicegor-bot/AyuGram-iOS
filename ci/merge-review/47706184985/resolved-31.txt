@@ -1,0 +1,14 @@
+submodules/TelegramUI/Components/Chat/ChatTextInputPanelNode/BUILD
+diff --git a/submodules/TelegramUI/Components/Chat/ChatTextInputPanelNode/BUILD b/submodules/TelegramUI/Components/Chat/ChatTextInputPanelNode/BUILD
+index 92481980974..4e49d818914 100644
+--- a/submodules/TelegramUI/Components/Chat/ChatTextInputPanelNode/BUILD
++++ b/submodules/TelegramUI/Components/Chat/ChatTextInputPanelNode/BUILD
+@@ -19,6 +19,8 @@ swift_library(
+         "-warnings-as-errors",
+     ],
+     deps = [
++        "//Swiftgram/SGSimpleSettings:SGSimpleSettings",
++        "//Swiftgram/SGInputToolbar:SGInputToolbar",
+         "//submodules/TelegramUI/Components/AgentConnectScreen",
+         "//submodules/Display",
+         "//submodules/AsyncDisplayKit",
