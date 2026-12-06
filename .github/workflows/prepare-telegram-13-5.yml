@@ -5,6 +5,8 @@ on:
     branches: [standard]
     paths:
       - '.github/workflows/prepare-telegram-13-5.yml'
+      - 'ci/telegram_13_5_*.py'
+      - 'ci/tests/test_telegram_13_5_*.py'
   workflow_dispatch:
 
 permissions:
@@ -23,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          ref: standard
+          ref: ${{ github.sha }}
           fetch-depth: 0
       - name: Integrate reviewed Telegram 13.5 changes (batch 3)
         id: merge
