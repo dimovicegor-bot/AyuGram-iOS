@@ -197,7 +197,7 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     var entries: [AyuScreenEntry] = []
 
     entries.append(.hero(id: 0, title: "RuslanGram", status: s(ghost ? "Ayu.HeroGhostOn" : "Ayu.HeroGhostOff"), detail: i18n("Ayu.HeroHidden", locale, "\(hiddenCount)", "\(hidden.count)"), active: ghost || hiddenCount > 0))
-    let currentBuild = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
+    let currentBuild = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "13.2"
     entries.append(.link(id: 49, section: .update, link: .checkUpdates, symbol: "arrow.triangle.2.circlepath", tint: .gray, title: s("Ayu.CheckUpdates"), label: currentBuild))
     if let update {
         entries.append(.link(id: 50, section: .update, link: .update, symbol: "arrow.down.circle.fill", tint: .green, title: s("Ayu.UpdateAvailable") + " · " + update.version, label: ""))
@@ -461,14 +461,30 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
             present(ayuGramUpdateAlert(context: context, info: info))
         }
     case .checkUpdates:
-        AyuGramUpdates.shared.check { info in
-            if let info {
-                present(ayuGramUpdateAlert(context: context, info: info))
-            } else {
-                let data = context.sharedContext.currentPresentationData.with { $0 }
-                present(textAlertController(context: context, title: nil, text: i18n("Ayu.UpToDate", data.strings.baseLanguageCode), actions: [TextAlertAction(type: .defaultAction, title: data.strings.Common_OK, action: {})]))
+        let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "13.2"
+        let url = URL(string: "https://itunes.apple.com/lookup?id=686449807&country=us&entity=software")!
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        URLSession.shared.dataTask(with: request) { bytes, response, error in
+            var latest: String?
+            if error == nil, let bytes, let http = response as? HTTPURLResponse, http.statusCode == 200,
+               let json = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any],
+               let results = json["results"] as? [[String: Any]] {
+                latest = results.first?["version"] as? String
             }
-        }
+            DispatchQueue.main.async {
+                let data = context.sharedContext.currentPresentationData.with { $0 }
+                let ru = data.strings.baseLanguageCode.hasPrefix("ru")
+                let message: String
+                if let latest, !latest.isEmpty {
+                    let newer = current.compare(latest, options: .numeric) == .orderedAscending
+                    message = ru ? "Установленная основа Telegram: \(current)\nВерсия в App Store: \(latest)\n\n" + (newer ? "Доступна новая версия Telegram. Требуется новая сборка RuslanGram." : "Основа Telegram актуальна.") : "Installed Telegram base: \(current)\nApp Store version: \(latest)\n\n" + (newer ? "A new Telegram version is available. A new RuslanGram build is required." : "Telegram base is up to date.")
+                } else {
+                    message = ru ? "Не удалось проверить версию Telegram. Попробуйте позже." : "Could not check the Telegram version. Try again later."
+                }
+                present(textAlertController(context: context, title: nil, text: message, actions: [TextAlertAction(type: .defaultAction, title: data.strings.Common_OK, action: {})]))
+            }
+        }.resume()
     case .channel:
         ayuGramOpenLink(context: context, url: AyuGramUpdates.channelURL)
     case .donate:
