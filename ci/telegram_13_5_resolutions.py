@@ -190,3 +190,47 @@ def transform(path, local, upstream):
         b = local.index('    var selectionCount:', a)
         return R(s, '    var selectionCount: Signal<Int, NoError> {\n', local[a:b] + '    var selectionCount: Signal<Int, NoError> {\n')
     return _previous_transform(path, local, upstream)
+
+
+# Fourth review: sync-core migration. Apply the existing local preferences
+# at the shared old/new request boundary, not just the old scheduler.
+REVIEWED.update({
+    'submodules/TelegramCore/Sources/State/ManagedSynchronizeConsumeMessageContentsOperations.swift': ('050478cf7dd','8709b8cd90b'),
+    'submodules/TelegramCore/Sources/State/ManagedSynchronizeViewStoriesOperations.swift': ('588674f9c22','342fef3208e'),
+    'submodules/TelegramCore/Sources/TelegramEngine/Messages/ReplyThreadHistory.swift': ('55e2f6dd358','c4251b94faf'),
+    'submodules/TelegramCore/Sources/State/ManagedSynchronizePinnedChatsOperations.swift': ('8e020236678','02997efcd83'),
+    'submodules/TelegramCore/Sources/State/Sync/StateReplay+ChatList.swift': ('06a5bdc9b1f','8b053bf9e8a'),
+})
+_batch_three_transform = transform
+
+
+def transform(path, local, upstream):
+    R = replace
+    name = PurePosixPath(path).name
+    s = upstream
+    if name == 'ManagedSynchronizeConsumeMessageContentsOperations.swift':
+        s = R(s, 'import Foundation\n', 'import SGSimpleSettings\nimport Foundation\n')
+        signature = 'private func synchronizeConsumeMessageContents(transaction: Transaction, network: Network, stateManager: AccountStateManager, peerId: PeerId, operation: SynchronizeConsumeMessageContentsOperation, once: SyncCoreOutboxAttempt? = nil) -> Signal<Void, NoError> {\n'
+        # Both schedulers now call this function. Do not fork the retry code.
+        return R(s, signature, signature + '    guard !AyuGramSettings.shared.snapshot.suppressRead else { return .complete() }\n')
+    if name == 'ManagedSynchronizeViewStoriesOperations.swift':
+        s = R(s, 'import Foundation\n', 'import SGSimpleSettings\nimport Foundation\n')
+        signature = 'private func pushStoriesAreSeen(postbox: Postbox, network: Network, stateManager: AccountStateManager, peer: Peer, operation: SynchronizeViewStoriesOperation, once: SyncCoreOutboxAttempt? = nil) -> Signal<Void, NoError> {\n'
+        return R(s, signature, signature + '    guard !AyuGramSettings.shared.snapshot.suppressStoryViews else { return .complete() }\n')
+    if name == 'ReplyThreadHistory.swift':
+        s = R(s, 'import Foundation\n', 'import SGSimpleSettings\nimport Foundation\n')
+        # 13.5 moves the actual network read to a persisted outbox. Honor
+        # the preference before enqueueing, while still updating local counts.
+        s = R(s, '            if inputPeer != nil {\n                // Kept until the server has it', '            if inputPeer != nil && !AyuGramSettings.shared.snapshot.suppressRead {\n                // Kept until the server has it')
+        return R(s, '            // The read itself is queued above and pushed by', '            guard !AyuGramSettings.shared.snapshot.suppressRead else {\n                strongSelf.readDisposable.set(nil)\n                return\n            }\n            // The read itself is queued above and pushed by')
+    if name == 'ManagedSynchronizePinnedChatsOperations.swift':
+        signature = 'private func synchronizePinnedChats(transaction: Transaction, postbox: Postbox, network: Network, accountPeerId: PeerId, stateManager: AccountStateManager, groupId: PeerGroupId, operation: SynchronizePinnedChatsOperation, once: SyncCoreOutboxAttempt? = nil) -> Signal<Void, NoError> {\n'
+        s = R(s, signature, signature + '    if groupId == .root, transaction.ayuHasLocalRootPins { return .complete() }\n')
+        return R(s, 'transaction.setPinnedItemIds(groupId: groupId, itemIds: resultingItemIds)', 'transaction.setPinnedItemIds(groupId: groupId, itemIds: resultingItemIds, fromServer: true)')
+    if name == 'StateReplay+ChatList.swift':
+        s = R(s, 'transaction.setPinnedItemIds(groupId: groupId, itemIds: currentItemIds)', 'transaction.setPinnedItemIds(groupId: groupId, itemIds: currentItemIds, fromServer: true)', 2)
+        # Keep the upstream epoch guard and reconciliation of queued writes.
+        # Only the existing local-only root pin preference overrides it.
+        s = R(s, '                    setServerPinnedItemIds(transaction: transaction, groupId: groupId, server: itemIds, since: finalState.state.pinnedItemsWriteMark)', '                    if groupId != .root || !transaction.ayuHasLocalRootPins {\n                        setServerPinnedItemIds(transaction: transaction, groupId: groupId, server: itemIds, since: finalState.state.pinnedItemsWriteMark)\n                    }')
+        return s
+    return _batch_three_transform(path, local, upstream)
