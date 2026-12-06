@@ -23,43 +23,90 @@ jobs:
         with:
           ref: standard
           fetch-depth: 0
-      - name: Three-way merge into isolated branch
+      - name: Analyze release and resolve non-code conflicts
         shell: bash
         run: |
           set -euo pipefail
           BASE="$(python3 -c 'import json; print(json.load(open("ci/upstream.json"))["telegram_sha"])')"
-          TARGET=4334a025cfdfcbf10ed5d98d5f07914797e7c19f
+          TARGET=a6d9392bfb535561c684acc7d0d32b354334bfbd
+          OURS="$(git rev-parse HEAD)"
           git fetch --no-tags https://github.com/TelegramMessenger/Telegram-iOS.git "$TARGET"
           if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             git fetch --no-tags https://github.com/TelegramMessenger/Telegram-iOS.git "$BASE"
           fi
           git show "$TARGET:versions.json" | python3 -c 'import json,sys; assert json.load(sys.stdin)["app"] == "13.5"'
-          if ! git merge-tree --write-tree --merge-base="$BASE" HEAD "$TARGET" > "$RUNNER_TEMP/merge-report.txt"; then
-            cat "$RUNNER_TEMP/merge-report.txt"
-            echo "::error::Upstream merge requires manual conflict resolution. No branch or release was changed."
-            exit 1
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Both synthetic commits have the exact recorded base as parent; no change to standard.
+          LEFT="$(git commit-tree "$(git rev-parse "$OURS^{tree}")" -p "$BASE" -m 'Local source snapshot')"
+          RIGHT="$(git commit-tree "$(git rev-parse "$TARGET^{tree}")" -p "$BASE" -m 'Telegram 13.5 release snapshot')"
+          git switch --detach "$LEFT"
+          git merge --no-commit --no-ff "$RIGHT" || test -f "$(git rev-parse --git-path MERGE_HEAD)"
+          export OURS BASE TARGET
+          export REVIEW="$RUNNER_TEMP/telegram-13.5-review"
+          mkdir -p "$REVIEW"
+          python3 - <<'PY'
+          import os, pathlib, subprocess, json, re
+          review = pathlib.Path(os.environ['REVIEW'])
+          def git(*args):
+              return subprocess.check_output(['git', *args])
+          def conflicts():
+              return [os.fsdecode(p) for p in git('diff','--name-only','--diff-filter=U','-z').split(b'\0') if p]
+          before = conflicts()
+          resolved = []
+          for name in before:
+              # Preserve the fork's intentional removal of upstream-only agent documentation.
+              if pathlib.PurePosixPath(name).name == 'CLAUDE.md':
+                  stages = git('ls-files','-u','--',name).decode().splitlines()
+                  if any(x.split()[2] == '1' for x in stages) and not any(x.split()[2] == '2' for x in stages):
+                      subprocess.run(['git','rm','--',name],check=True)
+                      resolved.append(name)
+          remaining = conflicts()
+          summary = {'target':os.environ['TARGET'],'base':os.environ['BASE'],'source':os.environ['OURS'],'initial_conflicts':len(before),'resolved_documentation':resolved,'remaining':remaining}
+          (review/'summary.json').write_text(json.dumps(summary,indent=2)+'\n')
+          for i,name in enumerate(remaining):
+              out = review / ('%03d.txt' % (i+1))
+              with out.open('wb') as f:
+                  f.write((name+'\n\nLOCAL CHANGES FROM BASE\n').encode())
+                  f.write(git('diff','--no-ext-diff',os.environ['BASE'],os.environ['OURS'],'--',name))
+                  f.write(b'\nUPSTREAM CHANGES FROM BASE\n')
+                  f.write(git('diff','--no-ext-diff',os.environ['BASE'],os.environ['TARGET'],'--',name))
+              # Keep individual review files small enough to read through GitHub.
+          print('Initial conflicts:',len(before),'documentation resolved:',len(resolved),'remaining:',len(remaining))
+          PY
+          if git ls-files -u | grep -q .; then
+            # Store a review-only branch based on standard; do not commit unmerged app code.
+            git merge --abort
+            git switch -c "telegram-13.5-review-${GITHUB_RUN_ID}" "$OURS"
+            mkdir -p ci/merge-review
+            cp "$REVIEW/"* ci/merge-review/
+            git add ci/merge-review
+            git commit -m "Review Telegram 13.5 merge conflicts and safe documentation resolutions"
+            git push origin HEAD
+            echo "::notice::Review branch created; remaining source conflicts must be resolved before building 13.5."
+            exit 0
           fi
-          TREE="$(head -n 1 "$RUNNER_TEMP/merge-report.txt")"
-          git switch -c telegram-13.5-integration
+          # Only a completely clean merge may become an integration candidate.
+          TREE="$(git write-tree)"
+          git merge --abort
+          git switch -c telegram-13.5-integration "$OURS"
           git read-tree --reset -u "$TREE"
           python3 - <<'PY'
-          import json, pathlib
+          import json, pathlib, os
           p = pathlib.Path('ci/upstream.json')
           state = json.loads(p.read_text())
           assert json.loads(pathlib.Path('versions.json').read_text())['app'] == '13.5'
-          state.update(telegram_version='13.5', telegram_sha='4334a025cfdfcbf10ed5d98d5f07914797e7c19f')
-          p.write_text(json.dumps(state, indent=2) + '\n')
+          state.update(telegram_version='13.5', telegram_sha=os.environ['TARGET'])
+          p.write_text(json.dumps(state, indent=2)+'\n')
           PY
           python3 -m unittest discover -s ci/tests -p 'test_*.py'
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "Integrate Telegram iOS 13.5 upstream"
+          git commit -m "Integrate Telegram iOS 13.5 release"
           git push origin HEAD:refs/heads/telegram-13.5-integration
-      - name: Upload merge report
+      - name: Upload merge review
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: telegram-13.5-merge-report
-          path: ${{ runner.temp }}/merge-report.txt
+          name: telegram-13.5-merge-review
+          path: ${{ runner.temp }}/telegram-13.5-review
           if-no-files-found: warn
