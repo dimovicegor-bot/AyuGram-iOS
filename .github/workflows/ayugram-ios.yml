@@ -177,3 +177,4 @@ jobs:
         if: ${{ always() }}
         run: python ci/ayugram_ci.py --source . --cleanup-only
 # Build requested after RuslanGram updater changes.
+# Build requested after restoring manual update button.
