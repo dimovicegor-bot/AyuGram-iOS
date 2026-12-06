@@ -154,7 +154,7 @@ public func ayuGramAppBadgeImage(style: String, scale: CGFloat) -> UIImage {
         context.restoreGState()
         ayuPlane(CGRect(x: 7, y: 3, width: 17, height: 17), foreground: style.foreground, secondary: style.secondary)
         let attributes: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 13, weight: .semibold), .foregroundColor: style.text]
-        let text = "AYUGRAM" as NSString
+        let text = "RUSGRAM" as NSString
         let textSize = text.size(withAttributes: attributes)
         text.draw(at: CGPoint(x: 28, y: (base.height - textSize.height) / 2), withAttributes: attributes)
     }
