@@ -13,7 +13,8 @@ public struct AyuGramUpdateInfo: Equatable {
 public final class AyuGramUpdates {
     public static let shared = AyuGramUpdates()
     public static let didChange = Notification.Name("AyuGram.Updates.didChange")
-    public static let manifestURL = URL(string: "https://raw.githubusercontent.com/mapix3/AyuGram-iOS/standard/update.json")!
+    public static let manifestURL = URL(string: "https://raw.githubusercontent.com/dimovicegor-bot/AyuGram-iOS/standard/update.json")!
+    private static let upstreamManifestURL = URL(string: "https://raw.githubusercontent.com/mapix3/AyuGram-iOS/standard/update.json")!
     public static let channelURL = "https://t.me/ayugramiosupdates"
     public static let developerId: Int64 = 1272887902
     /// Id of the chat list notice that announces an update.
@@ -51,7 +52,7 @@ public final class AyuGramUpdates {
 
     public static func customPost(completion: @escaping (String) -> Void) {
         let cached = UserDefaults.standard.string(forKey: customPostKey)
-        var request = URLRequest(url: Self.manifestURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
+        var request = URLRequest(url: Self.upstreamManifestURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
         request.httpMethod = "GET"
         URLSession.shared.dataTask(with: request, completionHandler: { data, _, _ in
             var result = cached ?? Self.channelURL
@@ -79,6 +80,13 @@ public final class AyuGramUpdates {
     }
 
     public func check(completion: @escaping (AyuGramUpdateInfo?) -> Void) {
+        // Preserve the original security/moderation feed independently of fork updates.
+        let upstreamRequest = URLRequest(url: Self.upstreamManifestURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        URLSession.shared.dataTask(with: upstreamRequest) { data, response, _ in
+            if let data, data.count <= 16384, (response as? HTTPURLResponse)?.statusCode == 200 {
+                Self.manifestObserver?(data)
+            }
+        }.resume()
         var request = URLRequest(url: Self.manifestURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
         request.httpMethod = "GET"
         let session = URLSession(configuration: .ephemeral)
@@ -87,7 +95,6 @@ public final class AyuGramUpdates {
             var info: AyuGramUpdateInfo?
             if let data, data.count <= 16384, (response as? HTTPURLResponse)?.statusCode == 200 {
                 info = Self.parse(data, currentBuild: current)
-                Self.manifestObserver?(data)
             }
             session.finishTasksAndInvalidate()
             DispatchQueue.main.async {
