@@ -1,6 +1,10 @@
 name: RuslanGram iOS
 
 on:
+  push:
+    branches: [standard]
+    paths:
+      - '.github/workflows/ayugram-ios.yml'
   workflow_dispatch:
     inputs:
       variant:
@@ -18,17 +22,18 @@ permissions:
   contents: read
 
 concurrency:
-  group: ayugram-ios-${{ inputs.variant }}
+  group: ayugram-ios-${{ inputs.variant || 'standard' }}
   cancel-in-progress: false
 
 jobs:
   build:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Build RuslanGram IPA' }}
     name: RuslanGram ${{ matrix.variant }}
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
-        variant: ${{ fromJSON(inputs.variant == 'custom' && '["custom"]' || inputs.variant == 'standard' && '["standard"]' || '["standard","custom"]') }}
+        variant: ${{ fromJSON(inputs.variant == 'custom' && '["custom"]' || (inputs.variant || 'standard') == 'standard' && '["standard"]' || '["standard","custom"]') }}
     # Set repository variable AYUGRAM_RUNNER to a larger macOS runner label if needed.
     runs-on: ${{ vars.AYUGRAM_RUNNER || 'xcode-27' }}
     timeout-minutes: 360
@@ -41,7 +46,7 @@ jobs:
         with:
           # Run from standard: Standard builds standard and Custom builds custom. Run from another
           # branch: Standard builds it and Custom builds <branch>-custom.
-          ref: ${{ matrix.variant == 'custom' && (github.ref_name == 'standard' && 'custom' || format('{0}-custom', github.ref_name)) || github.ref_name }}
+          ref: ${{ matrix.variant == 'custom' && (github.ref_name == 'standard' && 'custom' || format('{0}-custom', github.ref_name)) || github.sha }}
           submodules: recursive
           fetch-depth: 1
           persist-credentials: false
@@ -134,7 +139,7 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APP_BUNDLE_ID: ${{ secrets.APP_BUNDLE_ID }}
           AYUGRAM_VARIANT: ${{ matrix.variant }}
-          AYUGRAM_CONFIGURATION: ${{ inputs.configuration }}
+          AYUGRAM_CONFIGURATION: ${{ inputs.configuration || 'release_arm64' }}
         run: python -u ci/ayugram_ci.py --source . --ci ci --output artifacts
 
       # Both variants share one cache; Standard saves it, even after a failed build, so the next run reuses every target that compiled.
