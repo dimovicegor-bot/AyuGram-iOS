@@ -120,3 +120,73 @@ def transform(path, local, upstream):
         s = R(s, '|| self.silenceAudioRenderer != nil {\n            Logger.shared.log("Wakeup", "enableBeginTransactions: true (active)")', '|| self.silenceAudioRenderer != nil || self.ayuKeepAliveActive {\n            Logger.shared.log("Wakeup", "enableBeginTransactions: true (active)")')
         return R(s, 'if (self.inForeground && primary) || !tasks.isEmpty || (self.activeExplicitExtensionTimer != nil && primary) {', 'if self.inForeground || !tasks.isEmpty || (self.activeExplicitExtensionTimer != nil && primary) || self.ayuKeepAliveActive {')
     raise ValueError(f'No reviewed resolution for {path}')
+
+
+# Third review batch. Keep the upstream's new tab navigation, accessibility,
+# camera handoff and promotion storage paths instead of reverting whole files.
+REVIEWED.update({
+    'submodules/ContactListUI/Sources/ContactsController.swift': ('6d03fc268d3','73f7d43be9e'),
+    'submodules/TabBarUI/Sources/TabBarController.swift': ('a4ea11eb192','ff6ddbf6b84'),
+    'submodules/TelegramCore/Sources/State/ManagedProxyInfoUpdates.swift': ('91c91f6f097','4921821967f'),
+    'submodules/TelegramUI/Components/GlassBackgroundComponent/Sources/GlassBackgroundComponent.swift': ('f1d16eba958','5ebf3511802'),
+    'submodules/MediaPickerUI/Sources/MediaPickerScreen.swift': ('16a1ea2e68f','9b8d11dcb76'),
+})
+_previous_transform = transform
+
+
+def transform(path, local, upstream):
+    R = replace
+    name = PurePosixPath(path).name
+    s = upstream
+    if name == 'ContactsController.swift':
+        # The new mode is immutable; retain the old property as a compatibility
+        # marker for existing Swiftgram call sites until root migration.
+        return R(s, '    let mode: ContactsControllerMode\n', '    let mode: ContactsControllerMode\n    public var isTab = false\n')
+    if name == 'TabBarController.swift':
+        s = R(s, '                        updatedLayout.intrinsicInsets.bottom = tabBarHeight\n', '                        if let legacyHeight = strongSelf.tabBarControllerNode.legacyTabBarHeight(layout: validLayout) {\n                            tabBarHeight = legacyHeight\n                        }\n                        updatedLayout.intrinsicInsets.bottom = tabBarHeight\n')
+        s = R(s, '    public func updateBackgroundAlpha(_ alpha: CGFloat, transition: ContainedViewLayoutTransition) {\n', '    public func updateBackgroundAlpha(_ alpha: CGFloat, transition: ContainedViewLayoutTransition) {\n        self.tabBarControllerNode.updateLegacyBackgroundAlpha(alpha, transition: transition)\n')
+        s = R(s, '        currentController.displayNode.recursivelyEnsureDisplaySynchronously(true)\n', '        if !AyuGramRenderGate.isSuspended {\n            currentController.displayNode.recursivelyEnsureDisplaySynchronously(true)\n        }\n')
+        s = R(s, '        controller.displayNode.recursivelyEnsureDisplaySynchronously(true)\n', '        if !AyuGramRenderGate.isSuspended {\n            controller.displayNode.recursivelyEnsureDisplaySynchronously(true)\n        }\n')
+        s = R(s, '    override open var showsBottomTabBar: Bool {\n', '    override open var showsBottomTabBar: Bool {\n        if AyuLegacyUI.isEnabled {\n            return false\n        }\n')
+        return R(s, '            if !self.tabBarControllerNode.tabBarHidden && self.tabBarControllerNode.sidePlacement(for: layout) == nil {\n                updatedLayout.intrinsicInsets.bottom = tabBarHeight', '            if let legacyHeight = self.tabBarControllerNode.legacyTabBarHeight(layout: updatedLayout) {\n                tabBarHeight = legacyHeight\n            }\n            if !self.tabBarControllerNode.tabBarHidden && self.tabBarControllerNode.sidePlacement(for: layout) == nil {\n                updatedLayout.intrinsicInsets.bottom = tabBarHeight')
+    if name == 'ManagedProxyInfoUpdates.swift':
+        s = R(s, 'import MtProtoKit\n', 'import MtProtoKit\nimport SGSimpleSettings\n')
+        s = R(s, '        if let kind, let peer, let parsedPeer = transaction.getPeer(peer.peerId) {', '        let disableAds = AyuGramSettings.shared.extra.disableAds\n        if !disableAds, let kind, let peer, let parsedPeer = transaction.getPeer(peer.peerId) {')
+        s = R(s, '        if let customPendingSuggestion {\n', '        if !disableAds, let customPendingSuggestion {\n')
+        return R(s, '            legacyItems: pendingSuggestions,\n', '            legacyItems: disableAds ? pendingSuggestions.filter { !["PREMIUM_UPGRADE", "PREMIUM_ANNUAL", "PREMIUM_CHRISTMAS"].contains($0) } : pendingSuggestions,\n')
+    if name == 'GlassBackgroundComponent.swift':
+        s = R(s, '    public static var useCustomGlassImpl: Bool = false\n', '    public static var useCustomGlassImpl: Bool = AyuLegacyUI.isEnabled\n    public static var useFlatImpl: Bool = AyuLegacyUI.isEnabled\n    public var hidesBackgroundInLegacyUI: Bool = false\n')
+        s = R(s, 'if #available(iOS 26.0, *), !GlassBackgroundView.useCustomGlassImpl {', 'if #available(iOS 26.0, *), !GlassBackgroundView.useCustomGlassImpl, !AyuLegacyUI.isEnabled {', 3)
+        s = R(s, '    func update(size: CGSize, shape: Shape, isDark: Bool, tintColor: TintColor, isInteractive: Bool = false, isVisible: Bool = true, transition: ComponentTransition) {\n', '    func update(size: CGSize, shape: Shape, isDark: Bool, tintColor: TintColor, isInteractive: Bool = false, isVisible: Bool = true, transition: ComponentTransition) {\n        let isVisible = isVisible && !(self.hidesBackgroundInLegacyUI && AyuLegacyUI.isEnabled)\n')
+        s = R(s, 'glassHighlightRecognizer.isEnabled = isInteractive\n', 'glassHighlightRecognizer.isEnabled = isInteractive && !AyuLegacyUI.isEnabled\n')
+        # Preserve the new shadow cache outside legacy mode.
+        a = s.index('                // The shadow image depends on the shape')
+        b = s.index('                transition.setAlpha(view: shadowView, alpha: isVisible', a)
+        shadow = s[a:b]
+        s = s[:a] + '                if AyuLegacyUI.isEnabled {\n                    shadowView.image = nil\n                    self.shadowImageShape = nil\n                } else {\n' + ''.join('    ' + line if line.strip() else line for line in shadow.splitlines(keepends=True)) + '                }\n' + s[b:]
+        s = R(s, 'fillColor = UIColor(white: 1.0, alpha: 1.0).mixedWith(.black, alpha: 1.0 - 0.11).withAlphaComponent(0.85)', 'fillColor = UIColor(white: 1.0, alpha: 1.0).mixedWith(.black, alpha: 1.0 - 0.11).withAlphaComponent(GlassBackgroundView.useFlatImpl ? 0.92 : 0.85)')
+        s = R(s, 'fillColor = UIColor(white: 1.0, alpha: 0.7)', 'fillColor = UIColor(white: 1.0, alpha: GlassBackgroundView.useFlatImpl ? 0.88 : 0.7)')
+        for anchor in ('        size.width += inset * 2.0\n        size.height += inset * 2.0\n        \n', '        let size = metrics.imageSize\n        let innerRect = metrics.innerRect\n\n'):
+            a = local.index(anchor) + len(anchor)
+            assert local.startswith('        if GlassBackgroundView.useFlatImpl {',a)
+            b = local.index('        }\n\n        return UIGraphicsImageRenderer',a) + len('        }\n\n')
+            s = R(s, anchor + '        return UIGraphicsImageRenderer', anchor + local[a:b] + '        return UIGraphicsImageRenderer')
+        s = R(s, '    public let normalContentView: UIView\n', '    public let normalContentView: UIView\n    public var hidesGlassInLegacyUI: Bool = false\n')
+        return R(s, '        var normalParams = NormalParams(size: size, cornerRadius: cornerRadius, isDark: isDark, tintColor: tintColor, isInteractive: isInteractive, isVisible: isVisible)', '        let isVisible = isVisible && !(self.hidesGlassInLegacyUI && AyuLegacyUI.isEnabled)\n        var normalParams = NormalParams(size: size, cornerRadius: cornerRadius, isDark: isDark, tintColor: tintColor, isInteractive: isInteractive, isVisible: isVisible)')
+    if name == 'MediaPickerScreen.swift':
+        s = R(s, 'import Foundation\n', 'import SGSimpleSettings\nimport Foundation\n')
+        s = R(s, '    public var getCurrentSendMessageContextMediaPreview: (() -> ChatSendMessageContextScreenMediaPreview?)? = nil\n', '    public var getCurrentSendMessageContextMediaPreview: (() -> ChatSendMessageContextScreenMediaPreview?)? = nil\n    public var ayuSendAsRoundVideo: (title: String, action: (PHAsset) -> Void)?\n')
+        s = R(s, 'let cameraCellBranch = mediaPickerCameraCellBranch(', 'let cameraCellBranch: MediaPickerCameraCellBranch = SGSimpleSettings.shared.disableGalleryCamera ? .none : mediaPickerCameraCellBranch(')
+        s = R(s, 'let enableAnimations = self.controller?.context.sharedContext.energyUsageSettings.fullTranslucency ?? true', 'let enableAnimations = (self.controller?.context.sharedContext.energyUsageSettings.fullTranslucency ?? true) && !SGSimpleSettings.shared.disableGalleryCameraPreview')
+        s = R(s, 'let enableAnimations = controller.context.sharedContext.energyUsageSettings.fullTranslucency\n                self.modernCameraHasLivePreview', 'let enableAnimations = controller.context.sharedContext.energyUsageSettings.fullTranslucency && !SGSimpleSettings.shared.disableGalleryCameraPreview\n                self.modernCameraHasLivePreview')
+        s = R(s, '                if isCameraActive {\n                    cameraView.resumePreview()', '                if isCameraActive && !SGSimpleSettings.shared.disableGalleryCameraPreview {\n                    cameraView.resumePreview()')
+        s = R(s, '                } else if isCameraActive {\n                    cameraView.isEnabled = true\n                    camera.startCapture()', '                } else if isCameraActive && !SGSimpleSettings.shared.disableGalleryCameraPreview {\n                    cameraView.isEnabled = true\n                    camera.startCapture()')
+        s = R(s, '                self?.controller?.editCover(dimensions, completion)\n            })', '                self?.controller?.editCover(dimensions, completion)\n            }, ayuSendAsRoundVideo: controller.subjectIsFile ? nil : controller.ayuSendAsRoundVideo)')
+        s = R(s, '            }, editCover: { _, _ in\n                \n            })', '            }, editCover: { _, _ in\n                \n            }, ayuSendAsRoundVideo: controller.subjectIsFile ? nil : controller.ayuSendAsRoundVideo)')
+        s = R(s, '            let getCaptionPanelView = controller.getCaptionPanelView\n            let parameters = ChatMediaGalleryParameters(', '            let getCaptionPanelView = controller.getCaptionPanelView\n            let sendAsRoundVideo: (title: String, action: (PHAsset) -> Void)? = isFilePreview || isPassport || controller.isScheduledMessages ? nil : controller.ayuSendAsRoundVideo\n            let parameters = ChatMediaGalleryParameters(')
+        s = R(s, '                isCropOnly: isPassport\n', '                isCropOnly: isPassport,\n                sendAsRoundVideo: sendAsRoundVideo\n')
+        s = R(s, '        self.context = context\n        self.routesFilePicker', '        let style: Style = AyuLegacyUI.isEnabled ? .legacy : style\n        self.context = context\n        self.routesFilePicker')
+        a = local.index('    var ayuSendAsRoundVideo: (title: String, action: () -> Void)?')
+        b = local.index('    var selectionCount:', a)
+        return R(s, '    var selectionCount: Signal<Int, NoError> {\n', local[a:b] + '    var selectionCount: Signal<Int, NoError> {\n')
+    return _previous_transform(path, local, upstream)
