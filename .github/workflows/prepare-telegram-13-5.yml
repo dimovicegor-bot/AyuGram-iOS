@@ -27,7 +27,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
-      - name: Integrate reviewed Telegram 13.5 changes (batch 3)
+      - name: Integrate reviewed Telegram 13.5 changes (relocated modules)
         id: merge
         shell: bash
         run: |
@@ -146,6 +146,70 @@ jobs:
           extra = runpy.run_path('ci/telegram_13_5_resolutions.py')
           reviewed.update(extra['REVIEWED'])
           code_resolved = []
+          # Cross-file migrations: the old implementation disappeared, but the
+          # preference belongs in the new shared implementation. Verify all inputs
+          # and prepare every destination before touching the index.
+          def migrate_relocated(name, expected, edits):
+              hashes = [git('rev-parse',f':{i}:{name}').decode().strip() for i in (2,3)]
+              if hashes != expected:
+                  raise ValueError('Relocated source blobs changed')
+              prepared = {}
+              for dest, old, new in edits:
+                  if git('ls-files','-u','--',dest):
+                      raise ValueError('Destination is still conflicted: ' + dest)
+                  if dest not in prepared:
+                      prepared[dest] = pathlib.Path(dest).read_bytes().decode()
+                  prepared[dest] = replace_once(prepared[dest],old,new)
+              prepared[name] = git('show',f':3:{name}').decode()
+              for dest, value in prepared.items():
+                  pathlib.Path(dest).write_bytes(value.encode())
+              subprocess.run(['git','add','--',*prepared],check=True)
+              return list(prepared)
+          
+          migrations = {}
+          audio = 'submodules/TelegramAudio/Sources/AudioSessionBackend.swift'
+          audio_anchor = '                if ManagedAudioSessionImpl.respectsSystemRecordingInput, updatedType.isRecord {\n'
+          audio_replacement = '''                if SGSimpleSettings.shared.forceBuiltInMic, isHeadsetPluggedIn, updatedType.isRecord, let builtin = AVAudioSession.sharedInstance().availableInputs?.first(where: { $0.portType == .builtInMic }) {
+                              try AVAudioSession.sharedInstance().setPreferredInput(builtin)
+                          } else if ManagedAudioSessionImpl.respectsSystemRecordingInput, updatedType.isRecord {
+          '''
+          # The opt-in recording override takes precedence over system selection;
+          # other call and playback routing stays on the upstream path.
+          migrations['submodules/TelegramAudio/Sources/ManagedAudioSession.swift'] = (
+              ['ed91870f09df66cb8ed6a48c26a24901e47166d4','8ff99065426c83bf62a4edff462e78dbf7a458b7'],
+              [(audio,'import Foundation\n','import SGSimpleSettings\nimport Foundation\n'),
+               (audio,audio_anchor,audio_replacement)]
+          )
+          mute_old = '''                        1 * 60 * 60,
+                                  8 * 60 * 60,
+                                  1 * 24 * 60 * 60,
+                                  7 * 24 * 60 * 60
+          '''
+          mute_new = '''                        1 * 60 * 60,
+                                  4 * 60 * 60,
+                                  8 * 60 * 60,
+                                  1 * 24 * 60 * 60,
+                                  2 * 24 * 60 * 60,
+                                  7 * 24 * 60 * 60
+          '''
+          profile = 'submodules/TelegramUI/Components/PeerInfo/ProfileModel/'
+          migrations['submodules/NotificationMuteSettingsUI/Sources/NotificationMuteSettingsController.swift'] = (
+              ['85fc70ac00c0a2d63433509d91c5fdb3f35d47c4','28b248b8f983f28c42f252dfc118877952515add'],
+              [('submodules/ChatListUI/Sources/ChatContextMenus.swift',mute_old,mute_new),
+               ('submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoScreenPerformButtonAction.swift',mute_old,mute_new),
+               (profile+'Sources/ProfileMenus.swift','/// One hour, eight hours, a day, a week.\nlet profileMuteIntervals: [Int32] = [3600, 28800, 86400, 604800]','/// One, four and eight hours, one and two days, a week.\nlet profileMuteIntervals: [Int32] = [3600, 14400, 28800, 86400, 172800, 604800]'),
+               (profile+'Tests/ProfileMenusTests.swift','            self.item(.muteForInterval(3600), .muteFor(seconds: 3600)),\n','            self.item(.muteForInterval(3600), .muteFor(seconds: 3600)),\n            self.item(.muteForInterval(14400), .muteFor(seconds: 14400)),\n'),
+               (profile+'Tests/ProfileMenusTests.swift','            self.item(.muteForInterval(86400), .muteFor(seconds: 86400)),\n','            self.item(.muteForInterval(86400), .muteFor(seconds: 86400)),\n            self.item(.muteForInterval(172800), .muteFor(seconds: 172800)),\n')]
+          )
+          for name in conflicts():
+              if name not in migrations:
+                  continue
+              try:
+                  changed = migrate_relocated(name, *migrations[name])
+                  code_resolved.append(name)
+                  (review/('relocated-'+str(len(code_resolved))+'.txt')).write_bytes((name+'\n').encode()+git('diff','--cached',os.environ['TARGET'],'--',*changed))
+              except (ValueError, AssertionError, subprocess.CalledProcessError) as e:
+                  print('RELOCATION REVIEW REQUIRED:',name,str(e))
           for name in conflicts():
               if name not in reviewed:
                   continue
@@ -202,7 +266,16 @@ jobs:
                   f.write(git('diff','--no-renames','--no-ext-diff',os.environ['BASE'],os.environ['OURS'],'--',name))
                   f.write(b'\nUPSTREAM CHANGES FROM BASE\n')
                   f.write(git('diff','--no-renames','--no-ext-diff',os.environ['BASE'],os.environ['TARGET'],'--',name))
-              # Keep individual review files small enough to read through GitHub.
+              # Review the actual index blobs (including detected renames), rather
+              # than relying only on the old paths in the two source trees.
+              stages = subprocess.run(['git','ls-files','-u','--',name],stdout=subprocess.PIPE,check=True).stdout
+              stage_ids = {line.split(b'\t',1)[0].split()[2]: line.split(b'\t',1)[0].split()[1] for line in stages.splitlines()}
+              with (review/('%03d-index-diff.txt' % (i+1))).open('wb') as f:
+                  f.write((name+'\n').encode()+stages)
+                  for side in (b'2',b'3'):
+                      if b'1' in stage_ids and side in stage_ids:
+                          f.write(b'\nBASE -> STAGE '+side+b'\n')
+                          f.write(git('diff','--no-ext-diff',stage_ids[b'1'].decode(),stage_ids[side].decode()))
           print('Initial conflicts:',len(before),'documentation resolved:',len(resolved),'code resolved:',len(code_resolved),'mechanical:',len(mechanical_resolved),'remaining:',len(remaining))
           for name in remaining:
               print('REVIEW:',name)
