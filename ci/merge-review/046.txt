@@ -1,0 +1,69 @@
+submodules/TelegramUI/Components/Chat/ChatTextInputPanelNode/BUILD
+
+LOCAL CHANGES FROM BASE
+diff --git a/submodules/TelegramUI/Components/Chat/ChatTextInputPanelNode/BUILD b/submodules/TelegramUI/Components/Chat/ChatTextInputPanelNode/BUILD
+index ab3187b8e45..158f6cdbd85 100644
+--- a/submodules/TelegramUI/Components/Chat/ChatTextInputPanelNode/BUILD
++++ b/submodules/TelegramUI/Components/Chat/ChatTextInputPanelNode/BUILD
+@@ -19,6 +19,8 @@ swift_library(
+         "-warnings-as-errors",
+     ],
+     deps = [
++        "//Swiftgram/SGSimpleSettings:SGSimpleSettings",
++        "//Swiftgram/SGInputToolbar:SGInputToolbar",
+         "//submodules/Display",
+         "//submodules/AsyncDisplayKit",
+         "//submodules/SSignalKit/SwiftSignalKit",
+
+UPSTREAM CHANGES FROM BASE
+diff --git a/submodules/TelegramUI/Components/Chat/ChatTextInputPanelNode/BUILD b/submodules/TelegramUI/Components/Chat/ChatTextInputPanelNode/BUILD
+index ab3187b8e45..92481980974 100644
+--- a/submodules/TelegramUI/Components/Chat/ChatTextInputPanelNode/BUILD
++++ b/submodules/TelegramUI/Components/Chat/ChatTextInputPanelNode/BUILD
+@@ -19,6 +19,7 @@ swift_library(
+         "-warnings-as-errors",
+     ],
+     deps = [
++        "//submodules/TelegramUI/Components/AgentConnectScreen",
+         "//submodules/Display",
+         "//submodules/AsyncDisplayKit",
+         "//submodules/SSignalKit/SwiftSignalKit",
+@@ -38,9 +39,11 @@ swift_library(
+         "//submodules/TextInputMenu",
+         "//submodules/Pasteboard",
+         "//submodules/ChatPresentationInterfaceState",
++        "//submodules/ChatInterfaceState:ChatInterfaceState",
+         "//submodules/ManagedAnimationNode",
+         "//submodules/TelegramUI/Components/EditableChatTextNode",
+         "//submodules/TelegramUI/Components/EmojiTextAttachmentView",
++        "//submodules/TelegramUI/Components/AnimationCache",
+         "//submodules/Components/LottieAnimationComponent",
+         "//submodules/ComponentFlow",
+         "//submodules/TelegramUI/Components/EmojiSuggestionsComponent",
+@@ -58,6 +61,8 @@ swift_library(
+         "//submodules/TelegramUI/Components/Chat/ChatInputPanelNode",
+         "//submodules/TelegramUI/Components/Chat/ChatOverscrollIsland",
+         "//submodules/TelegramNotices",
++        "//submodules/TelegramUI/Components/PremiumAlertController",
++        "//submodules/TelegramUI/Components/AlertComponent",
+         "//submodules/AnimatedCountLabelNode",
+         "//submodules/TelegramStringFormatting",
+         "//submodules/TelegramUI/Components/TextNodeWithEntities",
+@@ -77,6 +82,8 @@ swift_library(
+         "//submodules/TelegramUI/Components/RasterizedCompositionComponent",
+         "//submodules/TelegramUI/Components/StarsParticleEffect",
+         "//submodules/TelegramUI/Components/Calls/VideoChatMicButtonComponent",
++        "//submodules/TelegramUI/Components/Chat/ChatInputDictation",
++        "//submodules/AppBundle",
+         "//submodules/TelegramUI/Components/RichTextEditor:RichTextEditorUIKit",
+         "//submodules/TelegramUI/Components/RichTextEditor:RichTextEditorCore",
+     ],
+@@ -100,6 +107,8 @@ swift_library(
+         "//submodules/TelegramPresentationData",
+         "//submodules/Display",
+         "//submodules/TelegramUI/Components/Chat/ChatTextInputActionButtonsNode",
++        "//submodules/LegacyComponents",
++        "//submodules/TelegramUI/Components/Chat/ChatInputDictation",
+     ],
+ )
+ 

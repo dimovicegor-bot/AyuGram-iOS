@@ -1,0 +1,25 @@
+submodules/AccountContext/BUILD
+diff --git a/submodules/AccountContext/BUILD b/submodules/AccountContext/BUILD
+index 0f51a77b26b..0f12806f086 100644
+--- a/submodules/AccountContext/BUILD
++++ b/submodules/AccountContext/BUILD
+@@ -1,5 +1,10 @@
+ load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library")
+ 
++sgdeps = [
++    "//Swiftgram/SGSimpleSettings:SGSimpleSettings",
++    "//Swiftgram/SGIAP:SGIAP"
++]
++
+ swift_library(
+     name = "AccountContext",
+     module_name = "AccountContext",
+@@ -9,7 +14,7 @@ swift_library(
+     copts = [
+         "-warnings-as-errors",
+     ],
+-    deps = [
++    deps = sgdeps + [
+         "//submodules/TelegramUI/Components/CoreList:CoreList",
+         "//submodules/TelegramAudio:TelegramAudio",
+         "//submodules/AudioFeatureExtraction",
