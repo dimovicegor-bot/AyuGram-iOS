@@ -1,0 +1,24 @@
+submodules/TelegramCore/Sources/State/ChatHistoryPreloadManager.swift
+diff --git a/submodules/TelegramCore/Sources/State/ChatHistoryPreloadManager.swift b/submodules/TelegramCore/Sources/State/ChatHistoryPreloadManager.swift
+index 27769ebc19b..68248fe6de9 100644
+--- a/submodules/TelegramCore/Sources/State/ChatHistoryPreloadManager.swift
++++ b/submodules/TelegramCore/Sources/State/ChatHistoryPreloadManager.swift
+@@ -312,7 +312,7 @@ final class ChatHistoryPreloadManager {
+         })
+         
+         let isCorePath = stateManager?.usesLeanSyncCore == true
+-        self.canPreloadHistoryDisposable = (networkState
++        self.canPreloadHistoryDisposable = (combineLatest(networkState
+         |> map { state -> Bool in
+             if isCorePath {
+                 return ChatHistoryPreloadManager.coreShowsHoles(state)
+@@ -323,6 +323,9 @@ final class ChatHistoryPreloadManager {
+             default:
+                 return false
+             }
++        }, ayuGramBackgroundLeanSignal())
++        |> map { isOnline, isLean -> Bool in
++            return isOnline && !isLean
+         }
+         |> distinctUntilChanged
+         |> deliverOn(self.queue)).start(next: { [weak self] value in
