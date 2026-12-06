@@ -61,8 +61,100 @@ jobs:
                   if any(x.split()[2] == '1' for x in stages) and not any(x.split()[2] == '2' for x in stages):
                       subprocess.run(['git','rm','--',name],check=True)
                       resolved.append(name)
+          # Explicitly reviewed resolutions, only for the exact blobs reviewed.
+          def replace_once(s, old, new):
+              if s.count(old) != 1:
+                  raise ValueError('Expected exactly one occurrence: ' + old[:100])
+              return s.replace(old, new, 1)
+          def transform(name, local, upstream):
+              R = replace_once
+              if name.endswith('/ChatRowView.swift'):
+                  # Both versions independently chose the same avatar size.
+                  assert 'size: 28' in upstream
+                  return upstream
+              if name.endswith('/MessageBubbleView.swift'):
+                  s = R(upstream, '    let onPollTap: (Int64, PollVisual) -> Void\n', '    let onPollTap: (Int64, PollVisual) -> Void\n    var onAvatarRequestDownload: (Int) -> Void = { _ in }\n    var onAvatarCancelDownload: (Int) -> Void = { _ in }\n')
+                  s = R(s, '                    Text(name)\n                        .font(.caption2.weight(.medium))\n                        .foregroundStyle(bubble.senderColorIndex.map { avatarPalette[$0] } ?? .secondary)', '                    SenderNameLabelView(\n                        name: name,\n                        avatar: bubble.senderAvatar,\n                        colorIndex: bubble.senderColorIndex,\n                        onRequestDownload: onAvatarRequestDownload,\n                        onCancelDownload: onAvatarCancelDownload\n                    )')
+                  return R(s, '                        replyHeader: bubble.replyHeader\n                    )\n                } else if let photo', '                        replyHeader: bubble.replyHeader,\n                        senderAvatar: bubble.senderAvatar,\n                        onAvatarRequestDownload: onAvatarRequestDownload,\n                        onAvatarCancelDownload: onAvatarCancelDownload\n                    )\n                } else if let photo')
+              if name.endswith('/MessageRow.swift'):
+                  s = R(upstream, '    var senderColorIndex: Int? = nil\n', '    var senderColorIndex: Int? = nil\n    var senderAvatar: AvatarVisual? = nil\n')
+                  s = R(s, '    lastReadOutboxMessageId: Int64 = 0\n', '    lastReadOutboxMessageId: Int64 = 0,\n    userAvatars: [Int64: AvatarVisual] = [:]\n')
+                  s = R(s, 'let sender = senderLabel(for: msg, chatType: chatType, userNames: userNames)', 'let sender = senderLabel(for: msg, chatType: chatType, userNames: userNames, userAvatars: userAvatars, fileLocals: fileLocals)')
+                  # Keep the protected-media placeholder branch as supplied by Telegram.
+                  s = R(s, '            senderColorIndex: sender?.colorIndex,\n            isUnreadOutgoing:', '            senderColorIndex: sender?.colorIndex,\n            senderAvatar: sender?.avatar,\n            isUnreadOutgoing:')
+                  def helper(t):
+                      a=t.index('private func senderLabel(')
+                      b=t.index('\n}', a)+2
+                      return t[a:b]
+                  return R(s, helper(s), helper(local))
+              if name.endswith('/StickerBubbleView.swift'):
+                  return R(local, '                    .padding(.horizontal, 4)', '                    .lineLimit(1)\n                    .padding(.horizontal, 4)')
+              if name == 'submodules/AccountContext/BUILD':
+                  s = R(upstream, 'swift_library(\n', 'sgdeps = [\n    "//Swiftgram/SGSimpleSettings:SGSimpleSettings",\n    "//Swiftgram/SGIAP:SGIAP"\n]\n\nswift_library(\n')
+                  return R(s, '    deps = [\n', '    deps = sgdeps + [\n')
+              if name.endswith('/ChatDocumentGalleryItem.swift'):
+                  # Fork already uses WKWebView unconditionally; the upstream change is solely for the unused UIWebView fallback.
+                  assert 'configuration.defaultWebpagePreferences.allowsContentJavaScript = false' in local
+                  return local
+              if name.endswith('/texture_helper.m'):
+                  s = R(local, 'GLuint setup_texture(NSString *fileName, UIColor *color)\n{\n', 'GLuint setup_texture(NSString *fileName, UIColor *color)\n{\n#if TARGET_OS_MACCATALYST\n    return 0;\n#else\n')
+                  return R(s, '    return texName;\n}', '    return texName;\n#endif\n}')
+              if name.endswith('/ThemeSettingsBrightnessItem.swift'):
+                  return R(upstream, '        self.systemStyle = systemStyle\n', '        self.systemStyle = systemStyle.resolved\n')
+              if name.endswith('/ParkedApiTests.swift'):
+                  return R(upstream, 'submodules/TelegramApi/CLAUDE.md', 'submodules/TelegramApi/notes')
+              if name.endswith('/AlertActionComponent.swift'):
+                  s = R(local, 'textColor: .white, paragraphAlignment: .center)', 'textColor: component.theme.foreground, paragraphAlignment: .center)')
+                  s = R(s, 'value: UIColor.white, range: NSRange(range, in: attributedString.string)', 'value: component.theme.foreground, range: NSRange(range, in: attributedString.string)')
+                  return R(s, 'maximumNumberOfLines: 1,\n                    tintColor: component.theme.foreground', 'maximumNumberOfLines: 1')
+              if name.endswith('/GlassControlGroup.swift'):
+                  s = R(local, '    public let legacyPlain: Bool\n', '    public let legacyPlain: Bool\n    public let glassBlurRadius: CGFloat?\n')
+                  s = R(s, '        legacyPlain: Bool = false\n', '        glassBlurRadius: CGFloat? = nil,\n        legacyPlain: Bool = false\n')
+                  s = R(s, '        self.legacyPlain = legacyPlain\n', '        self.legacyPlain = legacyPlain\n        self.glassBlurRadius = glassBlurRadius\n')
+                  s = R(s, '        if lhs.legacyPlain != rhs.legacyPlain {', '        if lhs.glassBlurRadius != rhs.glassBlurRadius {\n            return false\n        }\n        if lhs.legacyPlain != rhs.legacyPlain {')
+                  return R(s, '            self.lastGlassParams = (size, tintColor, component.theme.overallDarkAppearance)\n', '            self.lastGlassParams = (size, tintColor, component.theme.overallDarkAppearance)\n            self.backgroundView.nativeBlurRadius = component.glassBlurRadius\n')
+              if name.endswith('/GlassControlPanel.swift'):
+                  s = R(local, '    public let preferClearGlass: Bool\n', '    public let preferClearGlass: Bool\n    public let glassBlurRadius: CGFloat?\n')
+                  s = R(s, '        preferClearGlass: Bool = false,\n', '        preferClearGlass: Bool = false,\n        glassBlurRadius: CGFloat? = nil,\n')
+                  s = R(s, '        self.preferClearGlass = preferClearGlass\n', '        self.preferClearGlass = preferClearGlass\n        self.glassBlurRadius = glassBlurRadius\n')
+                  s = R(s, '        if lhs.leftItem != rhs.leftItem {', '        if lhs.glassBlurRadius != rhs.glassBlurRadius {\n            return false\n        }\n        if lhs.leftItem != rhs.leftItem {')
+                  old='                        legacyPlain: component.legacyPlain'
+                  assert s.count(old)==3
+                  return s.replace(old,'                        glassBlurRadius: component.glassBlurRadius,\n'+old)
+              raise ValueError('No reviewed resolution')
+          reviewed = {
+              'Telegram/WatchApp/tgwatch Watch App/Chats/ChatRowView.swift': ('8f3f38efff2','2eb722c01ec'),
+              'Telegram/WatchApp/tgwatch Watch App/Messages/MessageBubbleView.swift': ('1a22ab56dd5','ca7ba781f39'),
+              'Telegram/WatchApp/tgwatch Watch App/Messages/MessageRow.swift': ('28fd15f6d22','7c8080f6154'),
+              'Telegram/WatchApp/tgwatch Watch App/Stickers/StickerBubbleView.swift': ('f633ab6d96c','7a225fdb149'),
+              'submodules/AccountContext/BUILD': ('1bbd641afe5','0f51a77b26b'),
+              'submodules/GalleryUI/Sources/Items/ChatDocumentGalleryItem.swift': ('846e70e33a8','d2b5c51a902'),
+              'submodules/RMIntro/Sources/platform/ios/texture_helper.m': ('86f46efad54','ff548836195'),
+              'submodules/SettingsUI/Sources/Themes/ThemeSettingsBrightnessItem.swift': ('c21d2acf3ee','39932903995'),
+              'submodules/TelegramCore/Tests/ParkedApiTests.swift': ('3fcc38a1cd3','6111ab9c5c3'),
+              'submodules/TelegramUI/Components/AlertComponent/Sources/AlertActionComponent.swift': ('05f861234b2','02f5d0bc2a1'),
+              'submodules/TelegramUI/Components/GlassControls/Sources/GlassControlGroup.swift': ('17d36eee3b7','5305c6d56ff'),
+              'submodules/TelegramUI/Components/GlassControls/Sources/GlassControlPanel.swift': ('5adf4ac88c8','61e2a026db0'),
+          }
+          code_resolved = []
+          for name in conflicts():
+              if name not in reviewed:
+                  continue
+              try:
+                  hashes = [git('rev-parse',f':{i}:{name}').decode().strip() for i in (2,3)]
+                  assert all(h.startswith(expected) for h,expected in zip(hashes,reviewed[name])), 'Blob changed since review'
+                  local, upstream = [git('show',f':{i}:{name}').decode() for i in (2,3)]
+                  result = transform(name,local,upstream)
+                  assert not re.search(r'^(<<<<<<< |=======\s*$|>>>>>>> )',result,re.M)
+                  pathlib.Path(name).write_bytes(result.encode())
+                  subprocess.run(['git','add','--',name],check=True)
+                  code_resolved.append(name)
+                  (review/('resolved-'+str(len(code_resolved))+'.txt')).write_bytes((name+'\n').encode()+git('diff','--cached',os.environ['TARGET'],'--',name))
+              except (ValueError, AssertionError, subprocess.CalledProcessError) as e:
+                  print('REVIEW REQUIRED:',name,str(e))
+          print('Reviewed code resolutions:',len(code_resolved))
           remaining = conflicts()
-          summary = {'target':os.environ['TARGET'],'base':os.environ['BASE'],'source':os.environ['OURS'],'initial_conflicts':len(before),'resolved_documentation':resolved,'remaining':remaining}
+          summary = {'target':os.environ['TARGET'],'base':os.environ['BASE'],'source':os.environ['OURS'],'initial_conflicts':len(before),'resolved_documentation':resolved,'resolved_code':code_resolved,'remaining':remaining}
           (review/'summary.json').write_text(json.dumps(summary,indent=2)+'\n')
           for i,name in enumerate(remaining):
               out = review / ('%03d.txt' % (i+1))
@@ -72,7 +164,7 @@ jobs:
                   f.write(b'\nUPSTREAM CHANGES FROM BASE\n')
                   f.write(git('diff','--no-ext-diff',os.environ['BASE'],os.environ['TARGET'],'--',name))
               # Keep individual review files small enough to read through GitHub.
-          print('Initial conflicts:',len(before),'documentation resolved:',len(resolved),'remaining:',len(remaining))
+          print('Initial conflicts:',len(before),'documentation resolved:',len(resolved),'code resolved:',len(code_resolved),'remaining:',len(remaining))
           for name in remaining:
               print('REVIEW:',name)
           PY
