@@ -1,0 +1,34 @@
+submodules/TelegramCore/Sources/State/Sync/StateReplay+ChatList.swift
+diff --git a/submodules/TelegramCore/Sources/State/Sync/StateReplay+ChatList.swift b/submodules/TelegramCore/Sources/State/Sync/StateReplay+ChatList.swift
+index 8b053bf9e8a..d97a5d7aaf3 100644
+--- a/submodules/TelegramCore/Sources/State/Sync/StateReplay+ChatList.swift
++++ b/submodules/TelegramCore/Sources/State/Sync/StateReplay+ChatList.swift
+@@ -58,7 +58,7 @@ extension ReplayContext {
+                             var currentItemIds = transaction.getPinnedItemIds(groupId: groupId)
+                             if !currentItemIds.contains(.peer(peerId)) {
+                                 currentItemIds.insert(.peer(peerId), at: 0)
+-                                transaction.setPinnedItemIds(groupId: groupId, itemIds: currentItemIds)
++                                transaction.setPinnedItemIds(groupId: groupId, itemIds: currentItemIds, fromServer: true)
+                             }
+                         }
+                 }
+@@ -68,7 +68,7 @@ extension ReplayContext {
+                         var currentItemIds = transaction.getPinnedItemIds(groupId: groupId)
+                         if let index = currentItemIds.firstIndex(of: .peer(peerId)) {
+                             currentItemIds.remove(at: index)
+-                            transaction.setPinnedItemIds(groupId: groupId, itemIds: currentItemIds)
++                            transaction.setPinnedItemIds(groupId: groupId, itemIds: currentItemIds, fromServer: true)
+                         } else {
+                             addSynchronizePinnedChatsOperation(transaction: transaction, groupId: groupId)
+                         }
+@@ -79,7 +79,9 @@ extension ReplayContext {
+                     // A queued local pinned change (a reorder) is kept, its base moved to the pushed order (M6b).
+                     // Guarded by the pinned lists' writes answered since the batch's state was read (owner, 2026-11-05:
+                     // "Epoch guard, both (Recommended)").
+-                    setServerPinnedItemIds(transaction: transaction, groupId: groupId, server: itemIds, since: finalState.state.pinnedItemsWriteMark)
++                    if groupId != .root || !transaction.ayuHasLocalRootPins {
++                        setServerPinnedItemIds(transaction: transaction, groupId: groupId, server: itemIds, since: finalState.state.pinnedItemsWriteMark)
++                    }
+                 } else {
+                     addSynchronizePinnedChatsOperation(transaction: transaction, groupId: groupId)
+                 }
