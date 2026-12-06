@@ -1,0 +1,65 @@
+submodules/TabBarUI/Sources/TabBarController.swift
+diff --git a/submodules/TabBarUI/Sources/TabBarController.swift b/submodules/TabBarUI/Sources/TabBarController.swift
+index ff6ddbf6b84..c9048edcd2b 100644
+--- a/submodules/TabBarUI/Sources/TabBarController.swift
++++ b/submodules/TabBarUI/Sources/TabBarController.swift
+@@ -313,6 +313,9 @@ open class TabBarControllerImpl: ViewController, TabBarController {
+                         } else {
+                             tabBarHeight = 49.0 + bottomInset
+                         }
++                        if let legacyHeight = strongSelf.tabBarControllerNode.legacyTabBarHeight(layout: validLayout) {
++                            tabBarHeight = legacyHeight
++                        }
+                         updatedLayout.intrinsicInsets.bottom = tabBarHeight
+                     }
+                     
+@@ -403,6 +406,7 @@ open class TabBarControllerImpl: ViewController, TabBarController {
+     }
+     
+     public func updateBackgroundAlpha(_ alpha: CGFloat, transition: ContainedViewLayoutTransition) {
++        self.tabBarControllerNode.updateLegacyBackgroundAlpha(alpha, transition: transition)
+     }
+     
+     private func updateSelectedIndex(animated: Bool = false) {
+@@ -487,7 +491,9 @@ open class TabBarControllerImpl: ViewController, TabBarController {
+     /// What the tab that became the current one gets however it was selected, by a tap or by a swipe: its content
+     /// displayed, its status bar style, and its hold on the bar's search.
+     private func connectCurrentController(_ currentController: ViewController) {
+-        currentController.displayNode.recursivelyEnsureDisplaySynchronously(true)
++        if !AyuGramRenderGate.isSuspended {
++            currentController.displayNode.recursivelyEnsureDisplaySynchronously(true)
++        }
+         self.statusBar.statusBarStyle = currentController.statusBar.statusBarStyle
+ 
+         currentController.tabBarSearchStateUpdated = { [weak self] transition in
+@@ -706,7 +712,9 @@ open class TabBarControllerImpl: ViewController, TabBarController {
+         }
+         controller.didMove(toParent: self)
+         
+-        controller.displayNode.recursivelyEnsureDisplaySynchronously(true)
++        if !AyuGramRenderGate.isSuspended {
++            controller.displayNode.recursivelyEnsureDisplaySynchronously(true)
++        }
+     }
+     
+     /// A tab's content may reach past its view: the chat list keeps the folders next to the current one beside it, just
+@@ -964,6 +972,9 @@ open class TabBarControllerImpl: ViewController, TabBarController {
+     // Along the bottom unless its layout places it at a side. A bar hidden for a moment (search, selection) still counts,
+     // so that what lines up with it does not move meanwhile.
+     override open var showsBottomTabBar: Bool {
++        if AyuLegacyUI.isEnabled {
++            return false
++        }
+         guard let layout = self.validLayout else {
+             return false
+         }
+@@ -1023,6 +1034,9 @@ open class TabBarControllerImpl: ViewController, TabBarController {
+             } else {
+                 tabBarHeight = 49.0 + bottomInset
+             }
++            if let legacyHeight = self.tabBarControllerNode.legacyTabBarHeight(layout: updatedLayout) {
++                tabBarHeight = legacyHeight
++            }
+             if !self.tabBarControllerNode.tabBarHidden && self.tabBarControllerNode.sidePlacement(for: layout) == nil {
+                 updatedLayout.intrinsicInsets.bottom = tabBarHeight
+             }
