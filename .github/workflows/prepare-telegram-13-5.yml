@@ -58,7 +58,7 @@ jobs:
           git push origin HEAD:refs/heads/telegram-13.5-integration
       - name: Upload merge report
         if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6fb58ed0dc250532a479d7789f
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: telegram-13.5-merge-report
           path: ${{ runner.temp }}/merge-report.txt
