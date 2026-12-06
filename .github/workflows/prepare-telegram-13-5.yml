@@ -18,12 +18,15 @@ jobs:
   prepare:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      candidate_sha: ${{ steps.merge.outputs.candidate_sha }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           ref: standard
           fetch-depth: 0
-      - name: Analyze release and resolve non-code conflicts
+      - name: Integrate reviewed Telegram 13.5 changes
+        id: merge
         shell: bash
         run: |
           set -euo pipefail
@@ -136,6 +139,9 @@ jobs:
               'submodules/TelegramUI/Components/GlassControls/Sources/GlassControlGroup.swift': ('17d36eee3b7','5305c6d56ff'),
               'submodules/TelegramUI/Components/GlassControls/Sources/GlassControlPanel.swift': ('5adf4ac88c8','61e2a026db0'),
           }
+          import runpy
+          extra = runpy.run_path('ci/telegram_13_5_resolutions.py')
+          reviewed.update(extra['REVIEWED'])
           code_resolved = []
           for name in conflicts():
               if name not in reviewed:
@@ -144,7 +150,7 @@ jobs:
                   hashes = [git('rev-parse',f':{i}:{name}').decode().strip() for i in (2,3)]
                   assert all(h.startswith(expected) for h,expected in zip(hashes,reviewed[name])), 'Blob changed since review'
                   local, upstream = [git('show',f':{i}:{name}').decode() for i in (2,3)]
-                  result = transform(name,local,upstream)
+                  result = (extra['transform'] if name in extra['REVIEWED'] else transform)(name,local,upstream)
                   assert not re.search(r'^(<<<<<<< |=======\s*$|>>>>>>> )',result,re.M)
                   pathlib.Path(name).write_bytes(result.encode())
                   subprocess.run(['git','add','--',name],check=True)
@@ -197,6 +203,7 @@ jobs:
           git add -A
           git commit -m "Integrate Telegram iOS 13.5 release"
           git push origin HEAD:refs/heads/telegram-13.5-integration
+          echo "candidate_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Upload merge review
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -204,3 +211,19 @@ jobs:
           name: telegram-13.5-merge-review
           path: ${{ runner.temp }}/telegram-13.5-review
           if-no-files-found: warn
+
+  build-candidate:
+    needs: prepare
+    if: ${{ needs.prepare.outputs.candidate_sha != '' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ayugram-ios.yml
+    with:
+      source_ref: ${{ needs.prepare.outputs.candidate_sha }}
+      variant: standard
+      configuration: release_arm64
+    secrets:
+      TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+      TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APP_BUNDLE_ID: ${{ secrets.APP_BUNDLE_ID }}
