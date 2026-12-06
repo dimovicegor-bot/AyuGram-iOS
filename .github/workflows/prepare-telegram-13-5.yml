@@ -56,7 +56,7 @@ jobs:
           resolved = []
           for name in before:
               # Preserve the fork's intentional removal of upstream-only agent documentation.
-              if pathlib.PurePosixPath(name).name == 'CLAUDE.md':
+              if pathlib.PurePosixPath(name).suffix.lower() == '.md':
                   stages = git('ls-files','-u','--',name).decode().splitlines()
                   if any(x.split()[2] == '1' for x in stages) and not any(x.split()[2] == '2' for x in stages):
                       subprocess.run(['git','rm','--',name],check=True)
@@ -73,8 +73,10 @@ jobs:
                   f.write(git('diff','--no-ext-diff',os.environ['BASE'],os.environ['TARGET'],'--',name))
               # Keep individual review files small enough to read through GitHub.
           print('Initial conflicts:',len(before),'documentation resolved:',len(resolved),'remaining:',len(remaining))
+          for name in remaining:
+              print('REVIEW:',name)
           PY
-          if git ls-files -u | grep -q .; then
+          if [[ -n "$(git ls-files -u)" ]]; then
             # Store a review-only branch based on standard; do not commit unmerged app code.
             git merge --abort
             git switch -c "telegram-13.5-review-${GITHUB_RUN_ID}" "$OURS"
