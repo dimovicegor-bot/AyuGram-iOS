@@ -1,0 +1,143 @@
+submodules/TelegramUI/Components/GlassControls/Sources/GlassControlPanel.swift
+
+LOCAL CHANGES FROM BASE
+diff --git a/submodules/TelegramUI/Components/GlassControls/Sources/GlassControlPanel.swift b/submodules/TelegramUI/Components/GlassControls/Sources/GlassControlPanel.swift
+index ccd2e0bb38b..5adf4ac88c8 100644
+--- a/submodules/TelegramUI/Components/GlassControls/Sources/GlassControlPanel.swift
++++ b/submodules/TelegramUI/Components/GlassControls/Sources/GlassControlPanel.swift
+@@ -50,6 +50,7 @@ public final class GlassControlPanelComponent: Component {
+     public let isDark: Bool?
+     public let sideItemsAppearWithBlur: Bool
+     public let tag: AnyObject?
++    public let legacyPlain: Bool
+ 
+     public init(
+         theme: PresentationTheme,
+@@ -60,7 +61,8 @@ public final class GlassControlPanelComponent: Component {
+         centerAlignmentIfPossible: Bool = false,
+         isDark: Bool? = nil,
+         sideItemsAppearWithBlur: Bool = false,
+-        tag: AnyObject? = nil
++        tag: AnyObject? = nil,
++        legacyPlain: Bool = false
+     ) {
+         self.theme = theme
+         self.preferClearGlass = preferClearGlass
+@@ -71,6 +73,7 @@ public final class GlassControlPanelComponent: Component {
+         self.isDark = isDark
+         self.sideItemsAppearWithBlur = sideItemsAppearWithBlur
+         self.tag = tag
++        self.legacyPlain = legacyPlain
+     }
+ 
+     public static func ==(lhs: GlassControlPanelComponent, rhs: GlassControlPanelComponent) -> Bool {
+@@ -101,6 +104,9 @@ public final class GlassControlPanelComponent: Component {
+         if lhs.tag !== rhs.tag {
+             return false
+         }
++        if lhs.legacyPlain != rhs.legacyPlain {
++            return false
++        }
+         return true
+     }
+ 
+@@ -194,7 +200,8 @@ public final class GlassControlPanelComponent: Component {
+                         background: leftItem.background,
+                         items: leftItem.items,
+                         minWidth: leftItem.minWidth ?? availableSize.height,
+-                        textHorizontalInset: leftItem.textHorizontalInset
++                        textHorizontalInset: leftItem.textHorizontalInset,
++                        legacyPlain: component.legacyPlain
+                     )),
+                     environment: {},
+                     containerSize: CGSize(width: availableSize.width, height: availableSize.height)
+@@ -262,7 +269,8 @@ public final class GlassControlPanelComponent: Component {
+                         background: rightItem.background,
+                         items: rightItem.items,
+                         minWidth: rightItem.minWidth ?? availableSize.height,
+-                        textHorizontalInset: rightItem.textHorizontalInset
++                        textHorizontalInset: rightItem.textHorizontalInset,
++                        legacyPlain: component.legacyPlain
+                     )),
+                     environment: {},
+                     containerSize: CGSize(width: availableSize.width, height: availableSize.height)
+@@ -347,7 +355,8 @@ public final class GlassControlPanelComponent: Component {
+                         background: centralItem.background,
+                         items: centralItem.items,
+                         minWidth: centralItem.minWidth ?? (centralItem.keepWide ? 165.0 : availableSize.height),
+-                        textHorizontalInset: centralItem.textHorizontalInset
++                        textHorizontalInset: centralItem.textHorizontalInset,
++                        legacyPlain: component.legacyPlain
+                     )),
+                     environment: {},
+                     containerSize: maxCentralItemSize
+
+UPSTREAM CHANGES FROM BASE
+diff --git a/submodules/TelegramUI/Components/GlassControls/Sources/GlassControlPanel.swift b/submodules/TelegramUI/Components/GlassControls/Sources/GlassControlPanel.swift
+index ccd2e0bb38b..61e2a026db0 100644
+--- a/submodules/TelegramUI/Components/GlassControls/Sources/GlassControlPanel.swift
++++ b/submodules/TelegramUI/Components/GlassControls/Sources/GlassControlPanel.swift
+@@ -43,6 +43,7 @@ public final class GlassControlPanelComponent: Component {
+ 
+     public let theme: PresentationTheme
+     public let preferClearGlass: Bool
++    public let glassBlurRadius: CGFloat?
+     public let leftItem: Item?
+     public let rightItem: Item?
+     public let centralItem: Item?
+@@ -54,6 +55,7 @@ public final class GlassControlPanelComponent: Component {
+     public init(
+         theme: PresentationTheme,
+         preferClearGlass: Bool = false,
++        glassBlurRadius: CGFloat? = nil,
+         leftItem: Item?,
+         centralItem: Item?,
+         rightItem: Item?,
+@@ -64,6 +66,7 @@ public final class GlassControlPanelComponent: Component {
+     ) {
+         self.theme = theme
+         self.preferClearGlass = preferClearGlass
++        self.glassBlurRadius = glassBlurRadius
+         self.leftItem = leftItem
+         self.centralItem = centralItem
+         self.rightItem = rightItem
+@@ -80,6 +83,9 @@ public final class GlassControlPanelComponent: Component {
+         if lhs.preferClearGlass != rhs.preferClearGlass {
+             return false
+         }
++        if lhs.glassBlurRadius != rhs.glassBlurRadius {
++            return false
++        }
+         if lhs.leftItem != rhs.leftItem {
+             return false
+         }
+@@ -194,7 +200,8 @@ public final class GlassControlPanelComponent: Component {
+                         background: leftItem.background,
+                         items: leftItem.items,
+                         minWidth: leftItem.minWidth ?? availableSize.height,
+-                        textHorizontalInset: leftItem.textHorizontalInset
++                        textHorizontalInset: leftItem.textHorizontalInset,
++                        glassBlurRadius: component.glassBlurRadius
+                     )),
+                     environment: {},
+                     containerSize: CGSize(width: availableSize.width, height: availableSize.height)
+@@ -262,7 +269,8 @@ public final class GlassControlPanelComponent: Component {
+                         background: rightItem.background,
+                         items: rightItem.items,
+                         minWidth: rightItem.minWidth ?? availableSize.height,
+-                        textHorizontalInset: rightItem.textHorizontalInset
++                        textHorizontalInset: rightItem.textHorizontalInset,
++                        glassBlurRadius: component.glassBlurRadius
+                     )),
+                     environment: {},
+                     containerSize: CGSize(width: availableSize.width, height: availableSize.height)
+@@ -347,7 +355,8 @@ public final class GlassControlPanelComponent: Component {
+                         background: centralItem.background,
+                         items: centralItem.items,
+                         minWidth: centralItem.minWidth ?? (centralItem.keepWide ? 165.0 : availableSize.height),
+-                        textHorizontalInset: centralItem.textHorizontalInset
++                        textHorizontalInset: centralItem.textHorizontalInset,
++                        glassBlurRadius: component.glassBlurRadius
+                     )),
+                     environment: {},
+                     containerSize: maxCentralItemSize

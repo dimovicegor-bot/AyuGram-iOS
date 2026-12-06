@@ -1,0 +1,205 @@
+submodules/TelegramUI/Sources/SharedWakeupManager.swift
+
+LOCAL CHANGES FROM BASE
+diff --git a/submodules/TelegramUI/Sources/SharedWakeupManager.swift b/submodules/TelegramUI/Sources/SharedWakeupManager.swift
+index b7c69492d57..6acefa7411c 100644
+--- a/submodules/TelegramUI/Sources/SharedWakeupManager.swift
++++ b/submodules/TelegramUI/Sources/SharedWakeupManager.swift
+@@ -9,6 +9,7 @@ import AccountContext
+ import UniversalMediaPlayer
+ import TelegramAudio
+ import TelegramPresentationData
++import SGSimpleSettings
+ 
+ private struct AccountTasks {
+     let stateSynchronization: Bool
+@@ -72,6 +73,10 @@ public final class SharedWakeupManager {
+     
+     private var inForeground: Bool = false
+     private var hasActiveAudioSession: Bool = false
++    private var ayuKeepAlive: AyuGramKeepAlive?
++    private var ayuKeepAliveActive: Bool = false
++    private var ayuNotifier: AyuGramBackgroundNotifier?
++    private var ayuNotifierDisposable: Disposable?
+     private var activeExplicitExtensionTimer: SwiftSignalKit.Timer?
+     private var activeExplicitExtensionTask: UIBackgroundTaskIdentifier?
+     private var allowBackgroundTimeExtensionDeadline: Double?
+@@ -120,6 +125,20 @@ public final class SharedWakeupManager {
+         self.acquireIdleExtension = acquireIdleExtension
+         self.presentationData = presentationData
+         
++        self.ayuKeepAlive = AyuGramKeepAlive(beginBackgroundTask: beginBackgroundTask, endBackgroundTask: endBackgroundTask, updated: { [weak self] value in
++            guard let self else {
++                return
++            }
++            self.ayuKeepAliveActive = value
++            self.checkTasks()
++        })
++        let ayuNotifier = AyuGramBackgroundNotifier(presentationData: presentationData)
++        self.ayuNotifier = ayuNotifier
++        self.ayuNotifierDisposable = (activeAccounts
++        |> deliverOnMainQueue).startStrict(next: { [weak ayuNotifier] primary, accounts in
++            ayuNotifier?.update(primary: primary?.id, accounts: accounts)
++        })
++        
+         self.accountSettingsDisposable = (activeAccounts
+         |> mapToSignal { activeAccounts -> Signal<Bool, NoError> in
+             guard let account = activeAccounts.primary else {
+@@ -149,6 +168,8 @@ public final class SharedWakeupManager {
+                 return
+             }
+             strongSelf.inForeground = value
++            AyuGramBackgroundLean.update(isActive: !value)
++            strongSelf.ayuKeepAlive?.update(inForeground: value)
+             if value {
+                 strongSelf.activeExplicitExtensionTimer?.invalidate()
+                 strongSelf.activeExplicitExtensionTimer = nil
+@@ -174,6 +195,7 @@ public final class SharedWakeupManager {
+                 return
+             }
+             strongSelf.hasActiveAudioSession = value
++            strongSelf.ayuKeepAlive?.update(telegramAudioActive: value)
+             strongSelf.checkTasks()
+         })
+         
+@@ -358,6 +380,7 @@ public final class SharedWakeupManager {
+         self.accountSettingsDisposable?.dispose()
+         self.inForegroundDisposable?.dispose()
+         self.hasActiveAudioSessionDisposable?.dispose()
++        self.ayuNotifierDisposable?.dispose()
+         self.tasksDisposable?.dispose()
+         self.pendingMediaUploadsDisposable?.dispose()
+         self.pendingStoryUploadsDisposable?.dispose()
+@@ -993,7 +1016,7 @@ public final class SharedWakeupManager {
+         
+         var endTaskAfterTransactionsComplete: UIBackgroundTaskIdentifier?
+         
+-        if self.inForeground || self.hasActiveAudioSession || hasActiveCalls {
++        if self.inForeground || self.hasActiveAudioSession || hasActiveCalls || self.ayuKeepAliveActive {
+             if let (completion, timer) = self.currentExternalCompletion {
+                 self.currentExternalCompletion = nil
+                 completion()
+@@ -1135,13 +1158,13 @@ public final class SharedWakeupManager {
+     private func updateAccounts(hasTasks: Bool, endTaskAfterTransactionsComplete: UIBackgroundTaskIdentifier?) {
+         let hasBackgroundLocationTask = self.accountsAndTasks.contains(where: { $0.2.backgroundLocation })
+         
+-        if self.inForeground || self.hasActiveAudioSession || self.isInBackgroundExtension || self.backgroundProcessingTaskId != nil || self.backgroundStoryProcessingTaskId != nil || hasBackgroundLocationTask || (hasTasks && self.currentExternalCompletion != nil) || self.activeExplicitExtensionTimer != nil || self.silenceAudioRenderer != nil {
++        if self.inForeground || self.hasActiveAudioSession || self.isInBackgroundExtension || self.backgroundProcessingTaskId != nil || self.backgroundStoryProcessingTaskId != nil || hasBackgroundLocationTask || (hasTasks && self.currentExternalCompletion != nil) || self.activeExplicitExtensionTimer != nil || self.silenceAudioRenderer != nil || self.ayuKeepAliveActive {
+             Logger.shared.log("Wakeup", "enableBeginTransactions: true (active)")
+             
+             for (account, primary, tasks) in self.accountsAndTasks {
+                 account.postbox.setCanBeginTransactions(true)
+                 
+-                if (self.inForeground && primary) || !tasks.isEmpty || (self.activeExplicitExtensionTimer != nil && primary) {
++                if self.inForeground || !tasks.isEmpty || (self.activeExplicitExtensionTimer != nil && primary) || self.ayuKeepAliveActive {
+                     account.shouldBeServiceTaskMaster.set(.single(.always))
+                 } else {
+                     account.shouldBeServiceTaskMaster.set(.single(.never))
+
+UPSTREAM CHANGES FROM BASE
+diff --git a/submodules/TelegramUI/Sources/SharedWakeupManager.swift b/submodules/TelegramUI/Sources/SharedWakeupManager.swift
+index b7c69492d57..0e41f694984 100644
+--- a/submodules/TelegramUI/Sources/SharedWakeupManager.swift
++++ b/submodules/TelegramUI/Sources/SharedWakeupManager.swift
+@@ -120,6 +120,7 @@ public final class SharedWakeupManager {
+         self.acquireIdleExtension = acquireIdleExtension
+         self.presentationData = presentationData
+         
++        #if !targetEnvironment(macCatalyst)
+         self.accountSettingsDisposable = (activeAccounts
+         |> mapToSignal { activeAccounts -> Signal<Bool, NoError> in
+             guard let account = activeAccounts.primary else {
+@@ -142,6 +143,7 @@ public final class SharedWakeupManager {
+             }
+             self.enableBackgroundTasks = isEnabled
+         })
++        #endif
+         
+         self.inForegroundDisposable = (inForeground
+         |> deliverOnMainQueue).startStrict(next: { [weak self] value in
+@@ -163,8 +165,10 @@ public final class SharedWakeupManager {
+                 strongSelf.pendingBackgroundStoryProcessingTaskTimer?.invalidate()
+                 strongSelf.pendingBackgroundStoryProcessingTaskTimer = nil
+             }
++            #if !targetEnvironment(macCatalyst)
+             strongSelf.updateBackgroundProcessingTaskStateFromPendingMediaUploads()
+             strongSelf.updateBackgroundProcessingTaskStateFromPendingStoryUploads()
++            #endif
+             strongSelf.checkTasks()
+         })
+         
+@@ -177,13 +181,21 @@ public final class SharedWakeupManager {
+             strongSelf.checkTasks()
+         })
+         
+-        self.managedPausedInBackgroundPlayer = combineLatest(queue: .mainQueue(), mediaManager.activeGlobalMediaPlayerAccountId, inForeground).startStrict(next: { [weak mediaManager] accountAndActive, inForeground in
++        // Wait a moment before dropping: when a playlist moves on to its next item, the finished item
++        // reports paused until the next one starts, and dropping right away closed the audio output
++        // between two items (on CarPlay with the device locked, the next item then stayed silent).
++        self.managedPausedInBackgroundPlayer = (combineLatest(queue: .mainQueue(), mediaManager.activeGlobalMediaPlayerAccountId, inForeground)
++        |> mapToSignal { accountAndActive, inForeground -> Signal<Void, NoError> in
++            if !inForeground, let accountAndActive = accountAndActive, !accountAndActive.1 {
++                return .single(Void()) |> delay(0.5, queue: .mainQueue())
++            } else {
++                return .complete()
++            }
++        }).startStrict(next: { [weak mediaManager] _ in
+             guard let mediaManager = mediaManager else {
+                 return
+             }
+-            if !inForeground, let accountAndActive = accountAndActive, !accountAndActive.1 {
+-                mediaManager.audioSession.dropAll()
+-            }
++            mediaManager.audioSession.dropAll()
+         })
+         
+         self.tasksDisposable = (activeAccounts
+@@ -272,6 +284,7 @@ public final class SharedWakeupManager {
+             strongSelf.checkTasks()
+         })
+         
++        #if !targetEnvironment(macCatalyst)
+         self.pendingMediaUploadsDisposable = (activeAccounts
+         |> deliverOnMainQueue
+         |> mapToSignal { _, accounts -> Signal<[PendingMediaUploadKey: Float], NoError> in
+@@ -352,6 +365,7 @@ public final class SharedWakeupManager {
+             strongSelf.pendingStoryUploadsByKey = pendingStoryUploadsByKey
+             strongSelf.updateBackgroundProcessingTaskStateFromPendingStoryUploads()
+         })
++        #endif
+     }
+     
+     deinit {
+@@ -371,6 +385,8 @@ public final class SharedWakeupManager {
+         }
+     }
+     
++    // Continued-processing tasks for media and story uploads are available only on iOS.
++    #if !targetEnvironment(macCatalyst)
+     private func updateBackgroundProcessingTaskStateFromPendingMediaUploads() {
+         if !self.enableBackgroundTasks {
+             return
+@@ -889,6 +905,7 @@ public final class SharedWakeupManager {
+             Logger.shared.log("Wakeup", "Story BGTaskScheduler submit error: \(e)")
+         }
+     }
++    #endif
+     
+     func allowBackgroundTimeExtension(timeout: Double, extendNow: Bool = false) {
+         let shouldCheckTasks = self.allowBackgroundTimeExtensionDeadline == nil
+@@ -1148,6 +1165,7 @@ public final class SharedWakeupManager {
+                 }
+                 account.shouldExplicitelyKeepWorkerConnections.set(.single(tasks.backgroundAudio || tasks.backgroundLocation || tasks.importantTasks.pendingStoryCount != 0 || tasks.importantTasks.pendingMessageCount != 0))
+                 account.shouldKeepOnlinePresence.set(.single(primary && self.inForeground))
++                account.applicationInForeground.set(.single(self.inForeground))
+                 account.shouldKeepBackgroundDownloadConnections.set(.single(tasks.backgroundDownloads))
+             }
+             
+@@ -1195,6 +1213,7 @@ public final class SharedWakeupManager {
+                 })
+                 account.shouldBeServiceTaskMaster.set(.single(.never))
+                 account.shouldKeepOnlinePresence.set(.single(false))
++                account.applicationInForeground.set(.single(false))
+                 account.shouldKeepBackgroundDownloadConnections.set(.single(false))
+             }
+             
