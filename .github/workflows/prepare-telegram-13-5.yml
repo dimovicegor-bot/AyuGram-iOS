@@ -33,6 +33,7 @@ jobs:
           BASE="$(python3 -c 'import json; print(json.load(open("ci/upstream.json"))["telegram_sha"])')"
           TARGET=a6d9392bfb535561c684acc7d0d32b354334bfbd
           OURS="$(git rev-parse HEAD)"
+          python3 -m unittest discover -s ci/tests -p 'test_telegram_13_5_line_merge.py' -v
           git fetch --no-tags https://github.com/TelegramMessenger/Telegram-iOS.git "$TARGET"
           if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             git fetch --no-tags https://github.com/TelegramMessenger/Telegram-iOS.git "$BASE"
@@ -159,18 +160,39 @@ jobs:
               except (ValueError, AssertionError, subprocess.CalledProcessError) as e:
                   print('REVIEW REQUIRED:',name,str(e))
           print('Reviewed code resolutions:',len(code_resolved))
+          line_merge = runpy.run_path('ci/telegram_13_5_line_merge.py')['merge']
+          mechanical_resolved = []
+          for name in conflicts():
+              try:
+                  stages = git('ls-files','-u','-z','--',name).split(b'\0')
+                  entries = [entry.split(b'\t',1)[0].split() for entry in stages if entry]
+                  if len(entries) != 3 or {entry[2] for entry in entries} != {b'1',b'2',b'3'}:
+                      continue
+                  if len({entry[0] for entry in entries}) != 1 or entries[0][0] not in (b'100644',b'100755'):
+                      continue
+                  base, local, upstream = [git('show',f':{i}:{name}') for i in (1,2,3)]
+                  result = line_merge(base,local,upstream)
+                  if result is None:
+                      continue
+                  pathlib.Path(name).write_bytes(result)
+                  subprocess.run(['git','add','--',name],check=True)
+                  mechanical_resolved.append(name)
+                  (review/('mechanical-'+str(len(mechanical_resolved))+'.txt')).write_bytes((name+'\n').encode()+git('diff','--cached',os.environ['TARGET'],'--',name))
+              except (ValueError, AssertionError, subprocess.CalledProcessError) as e:
+                  print('REVIEW REQUIRED:',name,str(e))
+          print('Strict disjoint-line resolutions:',len(mechanical_resolved))
           remaining = conflicts()
-          summary = {'target':os.environ['TARGET'],'base':os.environ['BASE'],'source':os.environ['OURS'],'initial_conflicts':len(before),'resolved_documentation':resolved,'resolved_code':code_resolved,'remaining':remaining}
+          summary = {'target':os.environ['TARGET'],'base':os.environ['BASE'],'source':os.environ['OURS'],'initial_conflicts':len(before),'resolved_documentation':resolved,'resolved_code':code_resolved,'resolved_mechanical':mechanical_resolved,'remaining':remaining}
           (review/'summary.json').write_text(json.dumps(summary,indent=2)+'\n')
           for i,name in enumerate(remaining):
               out = review / ('%03d.txt' % (i+1))
               with out.open('wb') as f:
                   f.write((name+'\n\nLOCAL CHANGES FROM BASE\n').encode())
-                  f.write(git('diff','--no-ext-diff',os.environ['BASE'],os.environ['OURS'],'--',name))
+                  f.write(git('diff','--no-renames','--no-ext-diff',os.environ['BASE'],os.environ['OURS'],'--',name))
                   f.write(b'\nUPSTREAM CHANGES FROM BASE\n')
-                  f.write(git('diff','--no-ext-diff',os.environ['BASE'],os.environ['TARGET'],'--',name))
+                  f.write(git('diff','--no-renames','--no-ext-diff',os.environ['BASE'],os.environ['TARGET'],'--',name))
               # Keep individual review files small enough to read through GitHub.
-          print('Initial conflicts:',len(before),'documentation resolved:',len(resolved),'code resolved:',len(code_resolved),'remaining:',len(remaining))
+          print('Initial conflicts:',len(before),'documentation resolved:',len(resolved),'code resolved:',len(code_resolved),'mechanical:',len(mechanical_resolved),'remaining:',len(remaining))
           for name in remaining:
               print('REVIEW:',name)
           PY
