@@ -1,0 +1,15 @@
+submodules/TelegramUI/Components/PeerInfo/PeerInfoVisualMediaPaneNode/BUILD
+diff --git a/submodules/TelegramUI/Components/PeerInfo/PeerInfoVisualMediaPaneNode/BUILD b/submodules/TelegramUI/Components/PeerInfo/PeerInfoVisualMediaPaneNode/BUILD
+index 3310326a8ed..a927df2e439 100644
+--- a/submodules/TelegramUI/Components/PeerInfo/PeerInfoVisualMediaPaneNode/BUILD
++++ b/submodules/TelegramUI/Components/PeerInfo/PeerInfoVisualMediaPaneNode/BUILD
+@@ -63,6 +63,9 @@ swift_library(
+         "//submodules/TelegramUI/Components/GlassControls",
+         "//submodules/TelegramUI/Components/DustEffect",
+         "//submodules/TelegramUI/Components/MediaGrid",
++        "//Swiftgram/AyuGramProfileExtras:AyuGramProfileExtras",
++        "//Swiftgram/SGSimpleSettings:SGSimpleSettings",
++        "//Swiftgram/SGStrings:SGStrings",
+         "//submodules/TelegramUI/Components/CoreList",
+     ],
+     visibility = [
