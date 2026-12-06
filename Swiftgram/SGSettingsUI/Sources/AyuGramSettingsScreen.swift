@@ -472,17 +472,29 @@ private func ayuScreenOpenLink(context: AccountContext, link: AyuScreenLink, pus
                let results = json["results"] as? [[String: Any]] {
                 latest = results.first?["version"] as? String
             }
+            let officialVersion = latest
             DispatchQueue.main.async {
-                let data = context.sharedContext.currentPresentationData.with { $0 }
-                let ru = data.strings.baseLanguageCode.hasPrefix("ru")
-                let message: String
-                if let latest, !latest.isEmpty {
-                    let newer = current.compare(latest, options: .numeric) == .orderedAscending
-                    message = ru ? "Установленная основа Telegram: \(current)\nВерсия в App Store: \(latest)\n\n" + (newer ? "Доступна новая версия Telegram. Требуется новая сборка RuslanGram." : "Основа Telegram актуальна.") : "Installed Telegram base: \(current)\nApp Store version: \(latest)\n\n" + (newer ? "A new Telegram version is available. A new RuslanGram build is required." : "Telegram base is up to date.")
-                } else {
-                    message = ru ? "Не удалось проверить версию Telegram. Попробуйте позже." : "Could not check the Telegram version. Try again later."
+                AyuGramUpdates.shared.check { info in
+                    let data = context.sharedContext.currentPresentationData.with { $0 }
+                    let ru = data.strings.baseLanguageCode.hasPrefix("ru")
+                    let official = officialVersion ?? (ru ? "не удалось проверить" : "could not check")
+                    let newer = officialVersion.map { current.compare($0, options: .numeric) == .orderedAscending } ?? false
+                    var message = ru ? "Установленная основа Telegram: \(current)\nВерсия в App Store: \(official)" : "Installed Telegram base: \(current)\nApp Store version: \(official)"
+                    var actions: [TextAlertAction] = []
+                    if let info, let ipa = info.ipa[ayuGramHasAppearanceEntry ? "custom" : "standard"],
+                       let url = URL(string: ipa), url.scheme == "https", url.host == "github.com",
+                       url.path.hasPrefix("/dimovicegor-bot/AyuGram-iOS/releases/download/") {
+                        message += ru ? "\n\nДоступна сборка RuslanGram: \(info.version). Для установки потребуется подпись в Feather." : "\n\nRuslanGram build available: \(info.version). Signing in Feather is required."
+                        actions.append(TextAlertAction(type: .genericAction, title: ru ? "Отмена" : "Cancel", action: {}))
+                        actions.append(TextAlertAction(type: .defaultAction, title: ru ? "Установить" : "Install", action: {
+                            ayuGramInstallUpdate(context: context, info: info)
+                        }))
+                    } else {
+                        message += newer ? (ru ? "\n\nДоступна новая версия Telegram. Готовая сборка RuslanGram ещё не опубликована." : "\n\nA new Telegram version is available. No RuslanGram build has been published yet.") : (ru ? "\n\nНовая сборка RuslanGram не найдена." : "\n\nNo new RuslanGram build found.")
+                        actions.append(TextAlertAction(type: .defaultAction, title: data.strings.Common_OK, action: {}))
+                    }
+                    present(textAlertController(context: context, title: nil, text: message, actions: actions))
                 }
-                present(textAlertController(context: context, title: nil, text: message, actions: [TextAlertAction(type: .defaultAction, title: data.strings.Common_OK, action: {})]))
             }
         }.resume()
     case .channel:
