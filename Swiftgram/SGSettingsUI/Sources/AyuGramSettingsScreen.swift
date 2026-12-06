@@ -42,7 +42,7 @@ private enum AyuScreenPage: Equatable {
     var titleKey: String {
         switch self {
         case .main:
-            return "AyuGram"
+            return "RuslanGram"
         case .privacy:
             return "Ayu.Page.Privacy"
         case .chats:
@@ -196,7 +196,7 @@ private func ayuScreenAllEntries(data: PresentationData, privacy: AyuGramPrivacy
     let ghost = privacy.ghostMode
     var entries: [AyuScreenEntry] = []
 
-    entries.append(.hero(id: 0, title: "AyuGram", status: s(ghost ? "Ayu.HeroGhostOn" : "Ayu.HeroGhostOff"), detail: i18n("Ayu.HeroHidden", locale, "\(hiddenCount)", "\(hidden.count)"), active: ghost || hiddenCount > 0))
+    entries.append(.hero(id: 0, title: "RuslanGram", status: s(ghost ? "Ayu.HeroGhostOn" : "Ayu.HeroGhostOff"), detail: i18n("Ayu.HeroHidden", locale, "\(hiddenCount)", "\(hidden.count)"), active: ghost || hiddenCount > 0))
     if let update {
         entries.append(.link(id: 50, section: .update, link: .update, symbol: "arrow.down.circle.fill", tint: .green, title: s("Ayu.UpdateAvailable") + " · " + update.version, label: ""))
     }
@@ -624,7 +624,7 @@ private func ayuGramSettingsScreen(context: AccountContext, page: AyuScreenPage)
     |> map { data, _ -> (ItemListControllerState, (ItemListNodeState, AyuScreenArguments)) in
         let settings = AyuGramSettings.shared
         let entries = ayuScreenEntries(page: page, data: data, privacy: settings.snapshot, extra: settings.extra, client: settings.client, hasAppearance: hasAppearance, update: AyuGramUpdates.shared.availableUpdate)
-        let state = ItemListControllerState(presentationData: ItemListPresentationData(data), title: .text(page == .main ? "AyuGram" : i18n(page.titleKey, data.strings.baseLanguageCode)), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: data.strings.Common_Back))
+        let state = ItemListControllerState(presentationData: ItemListPresentationData(data), title: .text(page == .main ? "RuslanGram" : i18n(page.titleKey, data.strings.baseLanguageCode)), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: data.strings.Common_Back))
         let listState = ItemListNodeState(presentationData: ItemListPresentationData(data), entries: entries, style: .blocks, animateChanges: true)
         return (state, (listState, arguments))
     }
@@ -651,7 +651,7 @@ private enum AyuDeepTarget {
 }
 
 private let ayuDeepTargets: [(String, AyuDeepTarget, String, Bool)] = [
-    ("settings", .main, "AyuGram", false),
+    ("settings", .main, "RuslanGram", false),
     ("history", .link(.history), "Ayu.ViewDeleted", false),
     ("deletedchats", .deletedChats, "Ayu.DeepLink.DeletedChats", false),
     ("appearancesettings", .link(.appearance), "Ayu.DeepLink.Appearance", true),
