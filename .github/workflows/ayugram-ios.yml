@@ -18,16 +18,38 @@ on:
         options: [release_arm64, debug_arm64]
         default: release_arm64
 
+  workflow_call:
+    inputs:
+      source_ref:
+        description: 'Exact integration candidate commit to build'
+        required: true
+        type: string
+      variant:
+        type: string
+        default: standard
+      configuration:
+        type: string
+        default: release_arm64
+    secrets:
+      TELEGRAM_API_ID:
+        required: false
+      TELEGRAM_API_HASH:
+        required: false
+      APPLE_TEAM_ID:
+        required: false
+      APP_BUNDLE_ID:
+        required: false
+
 permissions:
   contents: read
 
 concurrency:
-  group: ayugram-ios-${{ inputs.variant || 'standard' }}
+  group: ayugram-ios-${{ inputs.source_ref != '' && 'integration' || (inputs.variant || 'standard') }}
   cancel-in-progress: false
 
 jobs:
   build:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Build RuslanGram IPA' }}
+    if: ${{ inputs.source_ref != '' || github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Build RuslanGram IPA' }}
     name: RuslanGram ${{ matrix.variant }}
     strategy:
       fail-fast: false
@@ -46,7 +68,7 @@ jobs:
         with:
           # Run from standard: Standard builds standard and Custom builds custom. Run from another
           # branch: Standard builds it and Custom builds <branch>-custom.
-          ref: ${{ matrix.variant == 'custom' && (github.ref_name == 'standard' && 'custom' || format('{0}-custom', github.ref_name)) || github.sha }}
+          ref: ${{ matrix.variant == 'custom' && (github.ref_name == 'standard' && 'custom' || format('{0}-custom', github.ref_name)) || (inputs.source_ref || github.sha) }}
           submodules: recursive
           fetch-depth: 1
           persist-credentials: false
@@ -126,9 +148,9 @@ jobs:
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/telegram-bazel-cache
-          key: bazel-${{ github.ref_name }}-${{ github.run_id }}
+          key: bazel-${{ inputs.source_ref != '' && 'telegram-13.5-integration' || github.ref_name }}-${{ github.run_id }}
           restore-keys: |
-            bazel-${{ github.ref_name }}-
+            bazel-${{ inputs.source_ref != '' && 'telegram-13.5-integration' || github.ref_name }}-
             bazel-
 
       - name: Check and build
@@ -149,7 +171,7 @@ jobs:
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/telegram-bazel-cache
-          key: bazel-${{ github.ref_name }}-${{ github.run_id }}
+          key: bazel-${{ inputs.source_ref != '' && 'telegram-13.5-integration' || github.ref_name }}-${{ github.run_id }}
 
       - name: Read build number
         if: ${{ always() }}
