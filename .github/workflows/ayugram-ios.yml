@@ -180,3 +180,4 @@ jobs:
 # Build requested after restoring manual update button.
 
 # Build requested after RUSGRAM badge and Telegram version check changes.
+# Build requested after adding install action to the manual updater.
