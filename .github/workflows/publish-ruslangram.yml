@@ -1,0 +1,83 @@
+name: Publish RuslanGram update
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Successful RuslanGram standard build run ID (test the IPA before publishing)'
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: publish-ruslangram
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download and validate build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh run view "$RUN_ID" --json conclusion,headBranch,headSha,workflowName > run.json
+          jq -e '.conclusion == "success" and .headBranch == "standard" and .workflowName == "RuslanGram iOS"' run.json >/dev/null
+          gh run download "$RUN_ID" --pattern 'ruslangram-standard-*' --dir download
+          python3 - <<'PY'
+          import json, pathlib, hashlib, plistlib, zipfile
+          root = pathlib.Path('download')
+          manifests = list(root.rglob('build-manifest.json'))
+          assert len(manifests) == 1, 'Expected exactly one build manifest'
+          m = json.loads(manifests[0].read_text())
+          r = json.loads(pathlib.Path('run.json').read_text())
+          assert m['status'] == 'success' and m['variant'] == 'standard'
+          assert m['source_commit'] == r['headSha']
+          p = manifests[0].parent / m['ipa']
+          assert p.name == 'RuslanGram-standard-unsigned.ipa' and p.is_file()
+          assert hashlib.sha256(p.read_bytes()).hexdigest() == m['sha256']
+          with zipfile.ZipFile(p) as z:
+              names = [x for x in z.namelist() if x.startswith('Payload/') and x.endswith('.app/Info.plist') and x.count('/') == 2]
+              assert len(names) == 1
+              info = plistlib.loads(z.read(names[0]))
+          build = int(m['build_number'])
+          assert int(info['CFBundleVersion']) == build
+          assert info['CFBundleDisplayName'] == 'RuslanGram'
+          pathlib.Path('publish').mkdir()
+          p.rename(pathlib.Path('publish') / p.name)
+          pathlib.Path('publish/build.txt').write_text(str(build))
+          pathlib.Path('publish/version.txt').write_text(str(info.get('CFBundleShortVersionString', build)))
+          PY
+      - name: Publish release and then update manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          BUILD="$(cat publish/build.txt)"
+          VERSION="$(cat publish/version.txt)"
+          TAG="ruslangram-build-$BUILD"
+          gh api "repos/$GH_REPO/contents/update.json?ref=standard" > current.json
+          python3 - "$BUILD" <<'PY'
+          import json, base64, sys
+          old = json.loads(base64.b64decode(json.load(open('current.json'))['content']))
+          assert int(sys.argv[1]) > int(old['build']), 'Refusing to publish an older or identical build'
+          PY
+          COMMIT="$(jq -r .headSha run.json)"
+          gh release create "$TAG" publish/RuslanGram-standard-unsigned.ipa --target "$COMMIT" --title "RuslanGram $VERSION ($BUILD)" --notes 'Unsigned IPA. Sign with your own certificate before installing.'
+          export BUILD VERSION TAG
+          python3 - <<'PY'
+          import json, os, base64
+          repo, tag = os.environ['GH_REPO'], os.environ['TAG']
+          manifest = {'build': int(os.environ['BUILD']), 'version': os.environ['VERSION'] + ' (' + os.environ['BUILD'] + ')', 'url': 'https://github.com/' + repo + '/releases/tag/' + tag, 'ipa': {'standard': 'https://github.com/' + repo + '/releases/download/' + tag + '/RuslanGram-standard-unsigned.ipa'}}
+          payload = {'message': 'Publish RuslanGram update ' + os.environ['BUILD'], 'branch': 'standard', 'sha': json.load(open('current.json'))['sha'], 'content': base64.b64encode((json.dumps(manifest, indent=2) + '\n').encode()).decode()}
+          with open('publish-request.json','w') as f: json.dump(payload,f)
+          PY
+          gh api --method PUT "repos/$GH_REPO/contents/update.json" --input publish-request.json
