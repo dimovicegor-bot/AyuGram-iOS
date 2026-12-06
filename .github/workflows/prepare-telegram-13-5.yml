@@ -25,7 +25,7 @@ jobs:
         with:
           ref: standard
           fetch-depth: 0
-      - name: Integrate reviewed Telegram 13.5 changes
+      - name: Integrate reviewed Telegram 13.5 changes (batch 3)
         id: merge
         shell: bash
         run: |
@@ -182,6 +182,15 @@ jobs:
                   print('REVIEW REQUIRED:',name,str(e))
           print('Strict disjoint-line resolutions:',len(mechanical_resolved))
           remaining = conflicts()
+          # For removed or moved source files, include candidate destinations and
+          # actual index stages so the next review can port edits to the new module.
+          (review/'upstream-path-changes.txt').write_bytes(git('diff','--name-status','-M',os.environ['BASE'],os.environ['TARGET'],'--','submodules/ShareController','submodules/TelegramUI','submodules/TelegramCore','submodules/NotificationMuteSettingsUI'))
+          (review/'conflict-index.txt').write_bytes(git('ls-files','-u'))
+          for symbol in ('notificationMuteSettingsController', 'NotificationMuteOption', 'class ShareController', 'class ShareControllerNode', 'class SharePeersContainerNode', 'class PeerInfoPaneContainerNode', 'struct PeerInfoScreenData', 'earliestUnseenPersonalMentionMessage'):
+              result = subprocess.run(['git','grep','-n','-F',symbol,os.environ['TARGET'],'--','submodules'],stdout=subprocess.PIPE,stderr=subprocess.PIPE,check=False)
+              if result.returncode in (0,1):
+                  with (review/'relocated-symbols.txt').open('ab') as out:
+                      out.write((symbol+'\n').encode()+result.stdout+b'\n')
           summary = {'target':os.environ['TARGET'],'base':os.environ['BASE'],'source':os.environ['OURS'],'initial_conflicts':len(before),'resolved_documentation':resolved,'resolved_code':code_resolved,'resolved_mechanical':mechanical_resolved,'remaining':remaining}
           (review/'summary.json').write_text(json.dumps(summary,indent=2)+'\n')
           for i,name in enumerate(remaining):
