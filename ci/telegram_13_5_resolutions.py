@@ -234,3 +234,28 @@ def transform(path, local, upstream):
         s = R(s, '                    setServerPinnedItemIds(transaction: transaction, groupId: groupId, server: itemIds, since: finalState.state.pinnedItemsWriteMark)', '                    if groupId != .root || !transaction.ayuHasLocalRootPins {\n                        setServerPinnedItemIds(transaction: transaction, groupId: groupId, server: itemIds, since: finalState.state.pinnedItemsWriteMark)\n                    }')
         return s
     return _batch_three_transform(path, local, upstream)
+
+
+# Fifth review: keep Telegram's page-age/counter reconciliation and reapply
+# the fork's local-only root pins, mention adjustment and folder visibility.
+REVIEWED.update({
+    'submodules/TelegramCore/Sources/State/Holes.swift': ('04d36ca6756','855eb22c073'),
+    'submodules/TelegramCore/Sources/TelegramEngine/Peers/ChatListFiltering.swift': ('87c6d83ba8d','5397b6a625c'),
+})
+_batch_four_transform = transform
+
+
+def transform(path, local, upstream):
+    R = replace
+    s = upstream
+    if path == 'submodules/TelegramCore/Sources/State/Holes.swift':
+        old = '        setServerPinnedItemIds(transaction: transaction, groupId: groupId, server: replacePinnedItemIds.map(PinnedItemId.peer), since: pinnedWriteMark)'
+        s = R(s, old, '        if groupId != .root || !transaction.ayuHasLocalRootPins {\n    ' + old + '\n        }')
+        return R(s, 'counterKind: .mention, topMessageId: summary.range.maxId, count: summary.count, kind: .page', 'counterKind: .mention, topMessageId: summary.range.maxId, count: ayuAdjustedMentionCount(transaction: transaction, peerId: peerId, count: summary.count), kind: .page')
+    if path == 'submodules/TelegramCore/Sources/TelegramEngine/Peers/ChatListFiltering.swift':
+        s = R(s, 'import Foundation\n', 'import SGSimpleSettings\nimport Foundation\n')
+        s = R(s, 'ServerMessageCounters(mentions: unreadMentionsCount, reactions: unreadReactionsCount, pollVotes: unreadPollVoteCount)', 'ServerMessageCounters(mentions: ayuAdjustedMentionCount(transaction: transaction, peerId: peerId, count: unreadMentionsCount), reactions: unreadReactionsCount, pollVotes: unreadPollVoteCount)')
+        old = '        return filtersState.filters.filter { filter in\n            if hiddenIds.contains(filter.id) {\n                return false\n            } else {\n                return true\n            }\n        }'
+        new = old.replace('return filtersState.filters.filter', 'var filters = filtersState.filters.filter') + '\n        if filters.count > 1 && SGSimpleSettings.shared.allChatsHidden {\n            filters.removeAll { $0 == .allChats }\n        }\n        return filters'
+        return R(s, old, new)
+    return _batch_four_transform(path, local, upstream)
