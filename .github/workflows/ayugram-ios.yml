@@ -1,4 +1,4 @@
-name: AyuGram iOS
+name: RuslanGram iOS
 
 on:
   workflow_dispatch:
@@ -7,7 +7,7 @@ on:
         description: 'Versions to build (Standard from the selected branch, Custom from its custom branch)'
         type: choice
         options: [custom, both, standard]
-        default: custom
+        default: standard
       configuration:
         description: 'Device build configuration'
         type: choice
@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   build:
-    name: AyuGram ${{ matrix.variant }}
+    name: RuslanGram ${{ matrix.variant }}
     strategy:
       fail-fast: false
       max-parallel: 2
@@ -161,7 +161,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: ayugram-${{ matrix.variant }}-${{ steps.manifest.outputs.build_number }}
+          name: ruslangram-${{ matrix.variant }}-${{ steps.manifest.outputs.build_number }}
           path: |
             artifacts/*.ipa
             artifacts/build-manifest.json
