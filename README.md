@@ -1,4 +1,6 @@
-# AyuGram for iOS
+# RuslanGram for iOS
+
+RuslanGram is an independently branded fork of AyuGram for iOS; upstream authorship and service references are retained.
 
 Unofficial, open-source Telegram client for iOS built on [Swiftgram](https://github.com/Swiftgram/Telegram-iOS), which is itself based on [Telegram for iOS](https://github.com/TelegramMessenger/Telegram-iOS).
 
@@ -40,7 +42,7 @@ The app is built by GitHub Actions as unsigned IPAs. Sign them with your own cer
    - `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` — your own, from [my.telegram.org](https://my.telegram.org)
    - `APPLE_TEAM_ID` — your 10-character Apple team ID
    - `APP_BUNDLE_ID` — the bundle identifier to build with
-3. Open **Actions → AyuGram iOS → Run workflow** and choose the variant.
+3. Open **Actions → RuslanGram iOS → Run workflow** and choose the variant.
 4. Download the IPA from the run's artifacts.
 
 `ci/` contains the build driver and the checks that run before the full build.
