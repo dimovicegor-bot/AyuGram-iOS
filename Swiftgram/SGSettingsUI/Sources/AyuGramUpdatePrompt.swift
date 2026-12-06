@@ -111,6 +111,13 @@ func ayuGramInstallUpdate(context: AccountContext, info: AyuGramUpdateInfo) {
         return URL(string: scheme + "://").map { UIApplication.shared.canOpenURL($0) } == true
     }
     for installer in ayuGramInstallers where isInstalled(installer.scheme) {
+        if installer.scheme == "feather" {
+            // Feather expects the HTTPS URL in the path, not an entirely escaped URL.
+            if let url = URL(string: "feather://install/" + ipa) {
+                candidates.append(url)
+            }
+            continue
+        }
         if let url = URL(string: installer.link(encoded)) {
             candidates.append(url)
         }
