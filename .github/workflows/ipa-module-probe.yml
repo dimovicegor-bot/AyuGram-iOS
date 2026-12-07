@@ -1,0 +1,26 @@
+name: IPA module probe
+on:
+  push:
+    branches: ['experiment/ipa-module']
+    paths:
+      - 'experiments/ipa-module/**'
+      - '.github/workflows/ipa-module-probe.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: xcode-27
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          submodules: false
+          persist-credentials: false
+      - name: Build and verify iOS arm64 library
+        run: bash experiments/ipa-module/build.sh
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: RuslanGramProbe
+          path: experiments/ipa-module/out/RuslanGramProbe.dylib
+          if-no-files-found: error
