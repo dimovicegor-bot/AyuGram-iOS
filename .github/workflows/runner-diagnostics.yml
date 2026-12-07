@@ -1,0 +1,27 @@
+name: Runner availability diagnostic
+on:
+  push:
+    branches: [standard]
+    paths:
+      - '.github/workflows/runner-diagnostics.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    name: Probe ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, macos-26, xcode-27]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 5
+    steps:
+      - name: Confirm runner starts
+        run: |
+          uname -a
+          if [ "$(uname -s)" = Darwin ]; then
+            sw_vers
+            xcodebuild -version
+            ls -d /Applications/Xcode*.app
+          fi
