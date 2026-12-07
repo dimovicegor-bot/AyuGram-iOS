@@ -1,0 +1,38 @@
+name: RuslanGram dylib lab
+on:
+  push:
+    branches: [ruslangram-dylib-lab]
+    paths:
+      - 'dylib-lab/**'
+      - '.github/workflows/ruslangram-dylib-lab.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+          persist-credentials: false
+      - name: Compile iOS arm64 library
+        run: |
+          set -euxo pipefail
+          mkdir -p dist
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          xcrun --sdk iphoneos clang -arch arm64 -isysroot "$SDK" \
+            -miphoneos-version-min=15.0 -fobjc-arc -dynamiclib \
+            -framework Foundation -framework UIKit \
+            -Wl,-install_name,@rpath/RuslanGram.dylib \
+            dylib-lab/RuslanGram.m -o dist/RuslanGram.dylib
+          file dist/RuslanGram.dylib
+          xcrun otool -hv dist/RuslanGram.dylib
+          xcrun otool -L dist/RuslanGram.dylib
+          shasum -a 256 dist/RuslanGram.dylib > dist/SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RuslanGram-dylib
+          path: dist/
+          if-no-files-found: error
