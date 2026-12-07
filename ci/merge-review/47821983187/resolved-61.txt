@@ -1,0 +1,233 @@
+submodules/TelegramUI/Sources/ChatController.swift
+diff --git a/submodules/TelegramUI/Sources/ChatController.swift b/submodules/TelegramUI/Sources/ChatController.swift
+index 51ea8df4817..f9d494d7635 100644
+--- a/submodules/TelegramUI/Sources/ChatController.swift
++++ b/submodules/TelegramUI/Sources/ChatController.swift
+@@ -1,3 +1,5 @@
++import SGStrings
++import SGSimpleSettings
+ import Foundation
+ import UIKit
+ import Postbox
+@@ -659,6 +661,20 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
+     var translationStateDisposable: Disposable?
+     var premiumGiftSuggestionDisposable: Disposable?
+     
++    // MARK: Swiftgram
++    private var sgShowHiddenPinnedMessagesObserver: NSObjectProtocol?
++    public var overlayTitle: String? {
++         var title: String?
++        if let threadInfo = self.contentData?.state.threadInfo {
++             title = threadInfo.title
++        } else if let peerView = self.contentData?.state.peerView {
++             if let peer = peerViewMainPeer(peerView) {
++                 title = EnginePeer(peer).displayTitle(strings: self.presentationData.strings, displayOrder: self.presentationData.nameDisplayOrder)
++             }
++         }
++         return title
++     }
++    
+     var currentSpeechHolder: SpeechSynthesizerHolder?
+     
+     var powerSavingMonitoringDisposable: Disposable?
+@@ -711,6 +727,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
+     }
+     
+     var layoutActionOnViewTransitionAction: (() -> Void)?
++    var ayuSendActionToken = 0
+     
+     var lastPostedScheduledMessagesToastTimestamp: Double = 0.0
+     var postedScheduledMessagesEventsDisposable: Disposable?
+@@ -825,7 +842,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
+             navigationBarPresentationData = NavigationBarPresentationData(presentationData: self.presentationData, hideBackground: false, hideBadge: false, glassStyle: .default)
+         }
+         
+-        self.moreBarButton = MoreHeaderButton(color: self.presentationData.theme.chat.inputPanel.panelControlColor)
++        self.moreBarButton = MoreHeaderButton(color: AyuLegacyUI.isEnabled ? self.presentationData.theme.rootController.navigationBar.buttonColor : self.presentationData.theme.chat.inputPanel.panelControlColor)
+         self.moreBarButton.isUserInteractionEnabled = true
+         
+         super.init(context: context, navigationBarPresentationData: navigationBarPresentationData)
+@@ -1626,6 +1643,9 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
+             if case .customChatContents = self.chatLocation {
+                 standalone = true
+             }
++            if message.flags.contains(.AyuLocallyDeleted) || message.ayuHistory?.deletedAt != nil {
++                standalone = true
++            }
+             
+             if let adAttribute = message.attributes.first(where: { $0 is AdMessageAttribute }) as? AdMessageAttribute {
+                 if let file = message.media.first(where: { $0 is TelegramMediaFile}) as? TelegramMediaFile, file.isVideo && !file.isAnimated {
+@@ -1956,6 +1976,21 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
+                 begun?.drop()
+             }
+             return opened
++        }, sgGetChatPredictedLang: { [weak self] in
++            if let strongSelf = self {
++                var result: String?
++                if let chatPeerId = strongSelf.chatLocation.peerId {
++                    result = SGSimpleSettings.shared.outgoingLanguageTranslation[SGSimpleSettings.makeOutgoingLanguageTranslationKey(accountId: strongSelf.context.account.peerId.id._internalGetInt64Value(), peerId: chatPeerId.id._internalGetInt64Value())]
++                }
++                return result ?? strongSelf.contentData?.state.predictedChatLanguage
++            }
++            return nil
++        }, sgStartMessageEdit: { [weak self] message in
++            if let strongSelf = self {
++                if canEditMessage(context: strongSelf.context, limitsConfiguration: strongSelf.context.currentLimitsConfiguration.with { EngineConfiguration.Limits($0) }, message: message) {
++                    strongSelf.interfaceInteraction?.setupEditMessage(message.id, { _ in })
++                }
++            }
+         }, openPeer: { [weak self] peer, navigation, fromMessage, source in
+             var expandAvatar = false
+             if case let .groupParticipant(storyStats, avatarHeaderNode) = source {
+@@ -2591,6 +2626,13 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
+                 return false
+             }
+             
++            if AyuGramSettings.shared.extra.confirmStickers && !strongSelf.ayuSendConfirmed {
++                strongSelf.ayuConfirmSend(text: "Ayu.ConfirmSticker", send: { [weak self] in
++                    let _ = self?.controllerInteraction?.sendSticker(fileReference, silentPosting, schedule, query, clearInput, sourceView, sourceRect, sourceLayer, bubbleUpEmojiOrStickersets)
++                })
++                return false
++            }
++            
+             if let _ = strongSelf.presentationInterfaceState.slowmodeState, strongSelf.presentationInterfaceState.subject != .scheduledMessages {
+                 if let sourceView, let sourceRect {
+                     strongSelf.interfaceInteraction?.displaySlowmodeTooltip(sourceView, sourceRect)
+@@ -2866,6 +2908,12 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
+             }
+         }, sendGif: { [weak self] fileReference, sourceView, sourceRect, silentPosting, schedule in
+             if let strongSelf = self {
++                if AyuGramSettings.shared.extra.confirmGifs && !strongSelf.ayuSendConfirmed {
++                    strongSelf.ayuConfirmSend(text: "Ayu.ConfirmGif", send: { [weak self] in
++                        let _ = self?.controllerInteraction?.sendGif(fileReference, sourceView, sourceRect, silentPosting, schedule)
++                    })
++                    return false
++                }
+                 if let _ = strongSelf.presentationInterfaceState.slowmodeState, strongSelf.presentationInterfaceState.subject != .scheduledMessages {
+                     strongSelf.interfaceInteraction?.displaySlowmodeTooltip(sourceView, sourceRect)
+                     return false
+@@ -6910,6 +6958,33 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
+                 return state.updatedInterfaceState({ $0.withUpdatedSelectedMessages(messageIds) })
+             })
+         }
++
++        // MARK: Swiftgram
++        self.sgShowHiddenPinnedMessagesObserver = NotificationCenter.default.addObserver(
++            forName: NSNotification.Name("SGShowHiddenPinnedMessages"),
++            object: nil,
++            queue: nil,
++            using: { [weak self] notification in
++                guard
++                    let self = self,
++                    let peerId = self.chatLocation.peerId,
++                    let notificationPeerId = notification.object as? PeerId,
++                    peerId == notificationPeerId
++                else {
++                    return
++                }
++
++                self.updateChatPresentationInterfaceState(animated: true, interactive: true, {
++                    $0.updatedInterfaceState {
++                        $0.withUpdatedMessageActionsState { value in
++                            var value = value
++                            value.closedPinnedMessageId = nil
++                            return value
++                        }
++                    }
++                })
++            }
++        )
+     }
+     
+     required public init(coder aDecoder: NSCoder) {
+@@ -6963,6 +7038,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
+     }
+ 
+     deinit {
++        if let observer = sgShowHiddenPinnedMessagesObserver { NotificationCenter.default.removeObserver(observer) }
+         self.isOnScreenPromise.set(false)
+         let _ = ChatControllerCount.modify { value in
+             return value - 1
+@@ -7193,15 +7269,15 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
+         let presentationTheme: PresentationTheme
+         if let forcedNavigationBarTheme = self.forcedNavigationBarTheme {
+             presentationTheme = forcedNavigationBarTheme
+-            navigationBarTheme = NavigationBarTheme(rootControllerTheme: forcedNavigationBarTheme, hideBadge: true, edgeEffectColor: .clear, glassStyle: self.presentationInterfaceState.preferredGlassType == .clear ? .clear : .default)
++            navigationBarTheme = NavigationBarTheme(rootControllerTheme: forcedNavigationBarTheme, hideBadge: true, edgeEffectColor: .clear, glassStyle: self.presentationInterfaceState.preferredGlassType == .clear ? .clear : .default, legacyHidesBackground: false)
+         } else {
+             presentationTheme = self.presentationData.theme
+-            navigationBarTheme = NavigationBarTheme(rootControllerTheme: self.presentationData.theme, hideBadge: false, edgeEffectColor: .clear, glassStyle: self.presentationInterfaceState.preferredGlassType == .clear ? .clear : .default)
++            navigationBarTheme = NavigationBarTheme(rootControllerTheme: self.presentationData.theme, hideBadge: false, edgeEffectColor: .clear, glassStyle: self.presentationInterfaceState.preferredGlassType == .clear ? .clear : .default, legacyHidesBackground: false)
+         }
+         
+         self.navigationBar?.updatePresentationData(NavigationBarPresentationData(theme: navigationBarTheme, strings: NavigationBarStrings(presentationStrings: self.presentationData.strings)), transition: .immediate)
+         
+-        self.moreBarButton.updateColor(color: presentationTheme.chat.inputPanel.panelControlColor)
++        self.moreBarButton.updateColor(color: AyuLegacyUI.isEnabled ? presentationTheme.rootController.navigationBar.buttonColor : presentationTheme.chat.inputPanel.panelControlColor)
+     }
+     
+     /// The chat's pinned list: `.unresolved` until it has answered, i.e. the history has loaded and the `.pinned`
+@@ -7567,6 +7643,23 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
+         |> distinctUntilChanged
+     }
+ 
++    var ayuSendConfirmed = false
++
++    func ayuConfirmSend(text: String, send: @escaping () -> Void) {
++        let locale = self.presentationData.strings.baseLanguageCode
++        self.present(textAlertController(context: self.context, title: nil, text: i18n(text, locale), actions: [
++            TextAlertAction(type: .genericAction, title: self.presentationData.strings.Common_Cancel, action: {}),
++            TextAlertAction(type: .defaultAction, title: i18n("Ayu.Send", locale), action: { [weak self] in
++                guard let self else {
++                    return
++                }
++                self.ayuSendConfirmed = true
++                send()
++                self.ayuSendConfirmed = false
++            })
++        ]), in: .window(.root))
++    }
++
+     var storedAnimateFromSnapshotState: ChatControllerNode.SnapshotState?
+ 
+     func animateFromPreviousController(snapshotState: ChatControllerNode.SnapshotState) {
+@@ -7714,7 +7807,9 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
+                     // visible in the foreground, so a recording started behind a covering screen or while
+                     // backgrounded is still reported once the chat comes into view.
+                     if let strongSelf = self, strongSelf.isApplicationInForegroundValue, strongSelf.traceVisibility() {
+-                        let _ = strongSelf.context.engine.messages.addSecretChatMessageScreenshot(peerId: peerId).startStandalone()
++                        if !ayuGramSuppressesScreenshotNotices() {
++                            let _ = strongSelf.context.engine.messages.addSecretChatMessageScreenshot(peerId: peerId).startStandalone()
++                        }
+                         return true
+                     } else {
+                         return false
+@@ -7767,6 +7862,9 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
+         self.context.account.viewTracker.updateMessageCounterContextShown(context: self.messageCounterContext, isShown: true)
+         
+         self.didAppear = true
++        if let peerId = self.chatLocation.peerId {
++            NotificationCenter.default.post(name: Notification.Name("AyuGramChatOpened"), object: nil, userInfo: ["peerId": peerId])
++        }
+         
+         if self.companionEventsDisposable == nil {
+             self.startCompanionEvents()
+@@ -8222,6 +8320,10 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
+         super.viewWillDisappear(animated)
+         self.forwardSideListAppearance(.willDisappear, animated: animated)
+ 
++        if let peerId = self.chatLocation.peerId {
++            NotificationCenter.default.post(name: Notification.Name("AyuGramChatClosed"), object: nil, userInfo: ["peerId": peerId])
++        }
++
+         self.walletTransferAnimationsVisible = false
+         
+         if #available(iOS 18.0, *) {
+@@ -10267,6 +10369,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
+     }
+     
+     func displayMediaRecordingTooltip() {
++        if ({ return true })() { return } // MARK: Swiftgram
+         guard let peer = self.presentationInterfaceState.renderedPeer?.peer else {
+             return
+         }

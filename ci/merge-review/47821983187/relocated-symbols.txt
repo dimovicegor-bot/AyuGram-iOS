@@ -1,0 +1,25 @@
+notificationMuteSettingsController
+
+NotificationMuteOption
+
+class ShareController
+a6d9392bfb535561c684acc7d0d32b354334bfbd:submodules/AccountContext/Sources/ShareController.swift:51:public final class ShareControllerAppAccountContext: ShareControllerAccountContext {
+a6d9392bfb535561c684acc7d0d32b354334bfbd:submodules/AccountContext/Sources/ShareController.swift:160:public final class ShareControllerParams {
+a6d9392bfb535561c684acc7d0d32b354334bfbd:submodules/ShareController/Sources/ExternalShare.swift:454:public final class ShareControllerAppEnvironment: ShareControllerEnvironment {
+a6d9392bfb535561c684acc7d0d32b354334bfbd:submodules/TelegramUI/Components/ShareExtensionContext/Sources/ShareExtensionContext.swift:54:private final class ShareControllerExtensionEnvironment: ShareControllerEnvironment {
+a6d9392bfb535561c684acc7d0d32b354334bfbd:submodules/TelegramUI/Components/ShareExtensionContext/Sources/ShareExtensionContext.swift:1379:private final class ShareControllerSwitchableAccount: Equatable {
+
+class ShareControllerNode
+
+class SharePeersContainerNode
+
+class PeerInfoPaneContainerNode
+a6d9392bfb535561c684acc7d0d32b354334bfbd:submodules/TelegramUI/Components/PeerInfo/PeerInfoPanes/Sources/PeerInfoPaneContainerNode.swift:607:public final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegate {
+
+struct PeerInfoScreenData
+
+earliestUnseenPersonalMentionMessage
+a6d9392bfb535561c684acc7d0d32b354334bfbd:submodules/TelegramCore/Sources/TelegramEngine/Messages/NextUnseenMessage.swift:5:/// The chat screen's jump buttons' answer (`TelegramEngine.Messages.earliestUnseenPersonalMentionMessage` and its
+a6d9392bfb535561c684acc7d0d32b354334bfbd:submodules/TelegramCore/Sources/TelegramEngine/Messages/TelegramEngineMessages.swift:497:        public func earliestUnseenPersonalMentionMessage(peerId: PeerId, threadId: Int64?) -> Signal<EarliestUnseenPersonalMentionMessageResult, NoError> {
+a6d9392bfb535561c684acc7d0d32b354334bfbd:submodules/TelegramUI/Sources/Chat/ChatControllerLoadDisplayNode.swift:1417:                let signal = strongSelf.context.engine.messages.earliestUnseenPersonalMentionMessage(peerId: peerId, threadId: strongSelf.chatLocation.threadId)
+

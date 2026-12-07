@@ -1,0 +1,48 @@
+diff --git a/submodules/TelegramUI/Components/ShareScreen/BUILD b/submodules/TelegramUI/Components/ShareScreen/BUILD
+index 55a064b289a..06f337fda21 100644
+--- a/submodules/TelegramUI/Components/ShareScreen/BUILD
++++ b/submodules/TelegramUI/Components/ShareScreen/BUILD
+@@ -12,6 +12,7 @@ swift_library(
+         "-warnings-as-errors",
+     ],
+     deps = [
++        "//Swiftgram/SGSimpleSettings:SGSimpleSettings",
+         "//submodules/AsyncDisplayKit",
+         "//submodules/ContextUI",
+         "//submodules/TelegramUI/Components/AuthConfirmationScreen",
+diff --git a/submodules/TelegramUI/Components/ShareScreen/Sources/ShareScreen.swift b/submodules/TelegramUI/Components/ShareScreen/Sources/ShareScreen.swift
+index 63aff5d4080..8eb5743499b 100644
+--- a/submodules/TelegramUI/Components/ShareScreen/Sources/ShareScreen.swift
++++ b/submodules/TelegramUI/Components/ShareScreen/Sources/ShareScreen.swift
+@@ -1,3 +1,4 @@
++import SGSimpleSettings
+ import Foundation
+ import UIKit
+ import Display
+@@ -365,7 +366,7 @@ public final class ShareScreen: ViewControllerComponentContainer {
+             contentReady.set(.single(true))
+         }
+         self.caption = NSAttributedString(string: presetText ?? "")
+-        super.init(context: context, component: ShareScreenComponent(model: self.model, sender: self.sender, externalShare: externalShare, initialCaption: self.caption, hasStory: shareStory != nil, animateOut: self.animateOut), navigationBarAppearance: .none, statusBarStyle: .ignore, theme: forceTheme.map { .custom($0) } ?? .default, updatedPresentationData: updatedPresentationData)
++        super.init(context: context, component: ShareScreenComponent(model: self.model, sender: self.sender, externalShare: externalShare, initialCaption: self.caption, hasStory: shareStory != nil && SGSimpleSettings.shared.showRepostToStoryV2, animateOut: self.animateOut), navigationBarAppearance: .none, statusBarStyle: .ignore, theme: forceTheme.map { .custom($0) } ?? .default, updatedPresentationData: updatedPresentationData)
+         self.navigationPresentation = .flatModal
+         self.configureSender()
+         if let externalConfiguration {
+@@ -503,7 +504,7 @@ public final class ShareScreen: ViewControllerComponentContainer {
+     }
+ 
+     private func refreshComponent() {
+-        self.updateComponent(component: AnyComponent(ShareScreenComponent(model: self.model, sender: self.sender, externalShare: self.externalConfiguration == nil, initialCaption: self.caption, hasStory: self.shareStory != nil, animateOut: self.animateOut)), transition: .immediate)
++        self.updateComponent(component: AnyComponent(ShareScreenComponent(model: self.model, sender: self.sender, externalShare: self.externalConfiguration == nil, initialCaption: self.caption, hasStory: self.shareStory != nil && SGSimpleSettings.shared.showRepostToStoryV2, animateOut: self.animateOut)), transition: .immediate)
+     }
+ 
+     fileprivate func presentAccountMenu(source: GlassContextExtractableContainer) {
+@@ -765,7 +766,7 @@ public final class ShareScreen: ViewControllerComponentContainer {
+     }
+ 
+     fileprivate func repost() {
+-        guard !self.sender.isSending, let shareStory = self.shareStory else { return }
++        guard SGSimpleSettings.shared.showRepostToStoryV2, !self.sender.isSending, let shareStory = self.shareStory else { return }
+         if self.externalConfiguration != nil {
+             self.dismiss(completion: shareStory)
+             return
