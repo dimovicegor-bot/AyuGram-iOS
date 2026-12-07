@@ -35,6 +35,7 @@ jobs:
           BASE="$(python3 -c 'import json; print(json.load(open("ci/upstream.json"))["telegram_sha"])')"
           TARGET=a6d9392bfb535561c684acc7d0d32b354334bfbd
           OURS="$(git rev-parse HEAD)"
+          python3 -m py_compile ci/telegram_13_5_resolutions.py ci/telegram_13_5_line_merge.py
           python3 -m unittest discover -s ci/tests -p 'test_telegram_13_5_line_merge.py' -v
           git fetch --no-tags https://github.com/TelegramMessenger/Telegram-iOS.git "$TARGET"
           if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
