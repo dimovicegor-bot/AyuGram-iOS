@@ -1,0 +1,14 @@
+submodules/TelegramCore/Sources/TelegramEngine/Feed/TelegramEngineFeed.swift
+diff --git a/submodules/TelegramCore/Sources/TelegramEngine/Feed/TelegramEngineFeed.swift b/submodules/TelegramCore/Sources/TelegramEngine/Feed/TelegramEngineFeed.swift
+index 75ff61c7fa4..f8ae23789d4 100644
+--- a/submodules/TelegramCore/Sources/TelegramEngine/Feed/TelegramEngineFeed.swift
++++ b/submodules/TelegramCore/Sources/TelegramEngine/Feed/TelegramEngineFeed.swift
+@@ -24,7 +24,7 @@ func feedTimeOffset(_ network: Network) -> Int32 {
+ 
+ /// Whether this build talks the feed API (`TELEGRAM_NEWS_FEED_API`, defined in TelegramCore's `BUILD` and
+ /// `Package.swift`). When the condition is off nothing is sent, and the app hides News (`isNewsFeedEnabled`;
+-/// `submodules/TelegramApi/CLAUDE.md`, "Parking an API").
++/// `submodules/TelegramApi/notes`, "Parking an API").
+ #if TELEGRAM_NEWS_FEED_API
+ public let newsFeedApiIsAvailable = true
+ #else

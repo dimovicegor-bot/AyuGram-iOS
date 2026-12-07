@@ -1,0 +1,14 @@
+submodules/TelegramCore/Sources/TelegramEngine/Agent/TelegramEngineAgent.swift
+diff --git a/submodules/TelegramCore/Sources/TelegramEngine/Agent/TelegramEngineAgent.swift b/submodules/TelegramCore/Sources/TelegramEngine/Agent/TelegramEngineAgent.swift
+index 21fe4879a18..a700a16786c 100644
+--- a/submodules/TelegramCore/Sources/TelegramEngine/Agent/TelegramEngineAgent.swift
++++ b/submodules/TelegramCore/Sources/TelegramEngine/Agent/TelegramEngineAgent.swift
+@@ -107,7 +107,7 @@ public enum EngineAgentError: Error, Equatable {
+ /// Whether this build talks the agent API (`TELEGRAM_AGENT_API`, defined in TelegramCore's `BUILD` and
+ /// `Package.swift`). When the condition is off nothing is sent, every request fails with `.notAvailable`,
+ /// `updateAgentSettings` is not decoded, and the app shows no agent bot's provider rows (`peerInfoScreenData`;
+-/// `submodules/TelegramApi/CLAUDE.md`, "Parking an API").
++/// `submodules/TelegramApi/notes`, "Parking an API").
+ #if TELEGRAM_AGENT_API
+ public let agentApiIsAvailable = true
+ #else

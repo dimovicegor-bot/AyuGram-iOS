@@ -1,0 +1,828 @@
+submodules/TelegramUI/Components/PeerInfo/PeerInfoPanes/Sources/PeerInfoPaneContainerNode.swift
+100644 9619a552164f2c24d3977378ecfedc21cb1f71df 1	submodules/TelegramUI/Components/PeerInfo/PeerInfoPanes/Sources/PeerInfoPaneContainerNode.swift
+100644 8abb36d978743edb1649f0f3c4a72f8a4315e083 2	submodules/TelegramUI/Components/PeerInfo/PeerInfoPanes/Sources/PeerInfoPaneContainerNode.swift
+100644 0abed92a160f0f1c978a57412726bd1c3e8b5138 3	submodules/TelegramUI/Components/PeerInfo/PeerInfoPanes/Sources/PeerInfoPaneContainerNode.swift
+
+BASE -> STAGE 2
+diff --git a/9619a552164f2c24d3977378ecfedc21cb1f71df b/8abb36d978743edb1649f0f3c4a72f8a4315e083
+index 9619a552164..8abb36d9787 100644
+--- a/9619a552164f2c24d3977378ecfedc21cb1f71df
++++ b/8abb36d978743edb1649f0f3c4a72f8a4315e083
+@@ -23,6 +23,7 @@ import UndoUI
+ import HorizontalTabsComponent
+ import GlassBackgroundComponent
+ import EdgeEffect
++import SGSettingsUI
+ 
+ final class PeerInfoPaneWrapper {
+     let key: PeerInfoPaneKey
+@@ -465,6 +466,11 @@ private final class PeerInfoPendingPane {
+             // profile that is the user, not the secret chat `peerId` names.
+             let giftPaneNode = PeerInfoGiftsPaneNode(context: context, peerId: data.peer?.id ?? peerId, chatControllerInteraction: chatControllerInteraction, profileGiftsCollections: data.profileGiftsCollectionsContext!, profileGifts: data.profileGiftsContext!, canManage: canManage, canGift: canGift, initialGiftCollectionId: initialGiftCollectionId)
+             giftPaneNode.openShareLink = openShareLink
++            if (data.peer?.id ?? peerId) == context.account.peerId {
++                giftPaneNode.ayuOpenFakeGiftsEditor = { [weak parentController] in
++                    parentController?.push(ayuGramProfileExtrasController(context: context))
++                }
++            }
+             paneNode = giftPaneNode
+         case .stories, .storyArchive, .botPreview:
+             var canManage = false
+@@ -598,6 +604,7 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
+     private let peerId: EnginePeer.Id
+     private let chatLocation: ChatLocation
+     private let chatLocationContextHolder: Atomic<ChatLocationContextHolder?>
++    var ayuBackgroundOverride: UIColor?
+     private let isMediaOnly: Bool
+     private let sharedMediaFromForumTopic: (EnginePeer.Id, Int64)?
+     
+@@ -607,6 +614,8 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
+     
+     private let tabsBackgroundContainer: GlassBackgroundContainerView
+     private let tabsBackgroundView: GlassBackgroundView
++    private let legacyTabsBackgroundNode: NavigationBackgroundNode?
++    private let legacyTabsSeparatorView: UIView?
+     private let tabsContainer = ComponentView<Empty>()
+     private var didJustReorderTabs = false
+     
+@@ -688,10 +697,29 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
+         
+         self.headerContainer = SparseContainerView()
+         
++        if AyuLegacyUI.isEnabled {
++            self.legacyTabsBackgroundNode = NavigationBackgroundNode(color: .clear)
++            let legacyTabsSeparatorView = UIView()
++            legacyTabsSeparatorView.isUserInteractionEnabled = false
++            self.legacyTabsSeparatorView = legacyTabsSeparatorView
++        } else {
++            self.legacyTabsBackgroundNode = nil
++            self.legacyTabsSeparatorView = nil
++        }
++        
+         super.init()
+         
+         self.tabsBackgroundContainer.contentView.addSubview(self.tabsBackgroundView)
+-        self.headerContainer.addSubview(self.tabsBackgroundContainer)
++        if AyuLegacyUI.isEnabled {
++            if let legacyTabsBackgroundNode = self.legacyTabsBackgroundNode {
++                self.headerContainer.addSubview(legacyTabsBackgroundNode.view)
++            }
++            if let legacyTabsSeparatorView = self.legacyTabsSeparatorView {
++                self.headerContainer.addSubview(legacyTabsSeparatorView)
++            }
++        } else {
++            self.headerContainer.addSubview(self.tabsBackgroundContainer)
++        }
+     }
+     
+     override func didLoad() {
+@@ -1004,12 +1032,12 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
+             }
+         }
+         
+-        self.backgroundColor = backgroundColor
++        self.backgroundColor = self.ayuBackgroundOverride ?? backgroundColor
+ 
+         let isScrollingLockedAtTop = expansionFraction < 1.0 - CGFloat.ulpOfOne
+ 
+-        let tabsHeight: CGFloat = 40.0
+-        let effectiveTabsHeight: CGFloat = areTabsHidden ? 0.0 : (10.0 + tabsHeight + 10.0 + 6.0)
++        let tabsHeight: CGFloat = AyuLegacyUI.isEnabled ? 48.0 : 40.0
++        let effectiveTabsHeight: CGFloat = areTabsHidden ? 0.0 : (AyuLegacyUI.isEnabled ? 48.0 : (10.0 + tabsHeight + 10.0 + 6.0))
+         
+         let paneFrame = CGRect(origin: CGPoint(x: self.stripInsets.left, y: -topInset), size: CGSize(width: size.width - self.stripInsets.left - self.stripInsets.right, height: topInset + size.height))
+         
+@@ -1291,7 +1319,7 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
+             }
+         }
+         
+-        let tabsSideInset: CGFloat = sideInset + 16.0
++        let tabsSideInset: CGFloat = AyuLegacyUI.isEnabled ? sideInset : sideInset + 16.0
+         
+         let tabsContainerSize = CGSize(width: size.width - self.stripInsets.left - self.stripInsets.right - tabsSideInset * 2.0, height: tabsHeight)
+         let tabsContainerEffectiveSize = self.tabsContainer.update(
+@@ -1410,7 +1438,7 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
+                 // only its border, reading as a bare chip. Its title sits on the glass capsule instead.
+                 selectedTab: availablePanes.count > 1 ? self.currentPaneKey.flatMap { HorizontalTabsComponent.Tab.Id($0) } : nil,
+                 isEditing: false,
+-                layout: .fit,
++                layout: AyuLegacyUI.isEnabled ? .fill : .fit,
+                 liftWhileSwitching: deviceMetrics.type != .tablet
+             )),
+             environment: {},
+@@ -1418,22 +1446,46 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
+         )
+         
+         let tabContainerFrameOriginX = self.stripInsets.left + floorToScreenPixels((size.width - self.stripInsets.left - self.stripInsets.right - tabsContainerEffectiveSize.width) / 2.0)
+-        let tabContainerFrame = CGRect(origin: CGPoint(x: tabContainerFrameOriginX, y: 10.0), size: tabsContainerEffectiveSize)
+-        
+-        transition.updateFrame(view: self.tabsBackgroundContainer, frame: tabContainerFrame)
+-        self.tabsBackgroundContainer.update(size: tabContainerFrame.size, isDark: presentationData.theme.overallDarkAppearance, transition: ComponentTransition(transition))
++        let tabContainerFrame = AyuLegacyUI.isEnabled ? CGRect(origin: CGPoint(x: tabContainerFrameOriginX, y: -tabsOffset), size: tabsContainerEffectiveSize) : CGRect(origin: CGPoint(x: tabContainerFrameOriginX, y: 10.0), size: tabsContainerEffectiveSize)
+         
+-        transition.updateFrame(view: self.tabsBackgroundView, frame: CGRect(origin: CGPoint(), size: tabContainerFrame.size))
+-        self.tabsBackgroundView.update(size: tabContainerFrame.size, cornerRadius: tabContainerFrame.height * 0.5, isDark: presentationData.theme.overallDarkAppearance, tintColor: .init(kind: .panel), transition: ComponentTransition(transition))
+-        
+-        ComponentTransition(transition).setAlpha(view: self.tabsBackgroundContainer, alpha: tabsAlpha)
++        if AyuLegacyUI.isEnabled {
++            let legacyStripFrame = CGRect(origin: CGPoint(x: self.stripInsets.left, y: -tabsOffset), size: CGSize(width: size.width - self.stripInsets.left - self.stripInsets.right, height: tabsHeight))
++            if let legacyTabsBackgroundNode = self.legacyTabsBackgroundNode {
++                legacyTabsBackgroundNode.updateColor(color: presentationData.theme.rootController.navigationBar.opaqueBackgroundColor, transition: .immediate)
++                transition.updateFrame(node: legacyTabsBackgroundNode, frame: legacyStripFrame)
++                legacyTabsBackgroundNode.update(size: legacyStripFrame.size, transition: transition)
++                ComponentTransition(transition).setAlpha(view: legacyTabsBackgroundNode.view, alpha: tabsAlpha)
++            }
++            if let legacyTabsSeparatorView = self.legacyTabsSeparatorView {
++                legacyTabsSeparatorView.backgroundColor = presentationData.theme.list.itemBlocksSeparatorColor
++                transition.updateFrame(view: legacyTabsSeparatorView, frame: CGRect(origin: CGPoint(x: legacyStripFrame.minX, y: legacyStripFrame.maxY - UIScreenPixel), size: CGSize(width: legacyStripFrame.width, height: UIScreenPixel)))
++                ComponentTransition(transition).setAlpha(view: legacyTabsSeparatorView, alpha: tabsAlpha)
++            }
++        } else {
++            transition.updateFrame(view: self.tabsBackgroundContainer, frame: tabContainerFrame)
++            self.tabsBackgroundContainer.update(size: tabContainerFrame.size, isDark: presentationData.theme.overallDarkAppearance, transition: ComponentTransition(transition))
++            
++            transition.updateFrame(view: self.tabsBackgroundView, frame: CGRect(origin: CGPoint(), size: tabContainerFrame.size))
++            self.tabsBackgroundView.update(size: tabContainerFrame.size, cornerRadius: tabContainerFrame.height * 0.5, isDark: presentationData.theme.overallDarkAppearance, tintColor: .init(kind: .panel), transition: ComponentTransition(transition))
++            
++            ComponentTransition(transition).setAlpha(view: self.tabsBackgroundContainer, alpha: tabsAlpha)
++        }
+         
+         if let tabsContainerView = self.tabsContainer.view as? HorizontalTabsComponent.View {
+             if tabsContainerView.superview == nil {
+-                self.tabsBackgroundView.contentView.addSubview(tabsContainerView)
+-                tabsContainerView.setOverlayContainerView(overlayContainerView: self.headerContainer)
++                if AyuLegacyUI.isEnabled {
++                    self.headerContainer.addSubview(tabsContainerView)
++                } else {
++                    self.tabsBackgroundView.contentView.addSubview(tabsContainerView)
++                    tabsContainerView.setOverlayContainerView(overlayContainerView: self.headerContainer)
++                }
++            }
++            if AyuLegacyUI.isEnabled {
++                transition.updateFrame(view: tabsContainerView, frame: tabContainerFrame)
++                ComponentTransition(transition).setAlpha(view: tabsContainerView, alpha: tabsAlpha)
++            } else {
++                transition.updateFrame(view: tabsContainerView, frame: CGRect(origin: CGPoint(), size: tabContainerFrame.size))
+             }
+-            transition.updateFrame(view: tabsContainerView, frame: CGRect(origin: CGPoint(), size: tabContainerFrame.size))
+             
+             tabsContainerView.updateTabSwitchFraction(fraction: self.transitionFraction, isDragging: self.isDraggingTabs, transition: ComponentTransition(transition))
+         }
+
+BASE -> STAGE 3
+diff --git a/9619a552164f2c24d3977378ecfedc21cb1f71df b/0abed92a160f0f1c978a57412726bd1c3e8b5138
+index 9619a552164..0abed92a160 100644
+--- a/9619a552164f2c24d3977378ecfedc21cb1f71df
++++ b/0abed92a160f0f1c978a57412726bd1c3e8b5138
+@@ -23,24 +23,25 @@ import UndoUI
+ import HorizontalTabsComponent
+ import GlassBackgroundComponent
+ import EdgeEffect
++import PeerInfoData
+ 
+-final class PeerInfoPaneWrapper {
+-    let key: PeerInfoPaneKey
+-    let node: PeerInfoPaneNode
+-    var isAnimatingOut: Bool = false
++public final class PeerInfoPaneWrapper {
++    public let key: PeerInfoPaneKey
++    public let node: PeerInfoPaneNode
++    public var isAnimatingOut: Bool = false
+     private var appliedParams: (CGSize, CGFloat, CGFloat, CGFloat, DeviceMetrics, CGFloat, Bool, CGFloat, CGFloat, PresentationData)?
+     
+-    init(key: PeerInfoPaneKey, node: PeerInfoPaneNode) {
++    public init(key: PeerInfoPaneKey, node: PeerInfoPaneNode) {
+         self.key = key
+         self.node = node
+     }
+ 
+-    func removeFromContainer() {
++    public func removeFromContainer() {
+         self.node.removeFromSupernode()
+         self.node.parentController = nil
+     }
+     
+-    func update(size: CGSize, topInset: CGFloat, sideInset: CGFloat, bottomInset: CGFloat, deviceMetrics: DeviceMetrics, visibleHeight: CGFloat, isScrollingLockedAtTop: Bool, expandProgress: CGFloat, navigationHeight: CGFloat, presentationData: PresentationData, synchronous: Bool, transition: ContainedViewLayoutTransition) {
++    public func update(size: CGSize, topInset: CGFloat, sideInset: CGFloat, bottomInset: CGFloat, deviceMetrics: DeviceMetrics, visibleHeight: CGFloat, isScrollingLockedAtTop: Bool, expandProgress: CGFloat, navigationHeight: CGFloat, presentationData: PresentationData, synchronous: Bool, transition: ContainedViewLayoutTransition) {
+         if let (currentSize, currentTopInset, currentSideInset, currentBottomInset, _, currentVisibleHeight, currentIsScrollingLockedAtTop, currentExpandProgress, currentNavigationHeight, currentPresentationData) = self.appliedParams {
+             if currentSize == size && currentTopInset == topInset, currentSideInset == sideInset && currentBottomInset == bottomInset && currentVisibleHeight == visibleHeight && currentIsScrollingLockedAtTop == isScrollingLockedAtTop && currentExpandProgress == expandProgress && currentNavigationHeight == navigationHeight && currentPresentationData === presentationData {
+                 return
+@@ -57,16 +58,21 @@ private final class GiftsTabItemComponent: Component {
+     let title: String
+     let theme: PresentationTheme
+     
++    /// The title's colour animates as a layer property (v2's look switch: `PeerInfoPaneContainerNode.tintsTabTitles`).
++    let tintsTitle: Bool
++
+     init(
+         context: AccountContext,
+         icons: [ProfileGiftsContext.State.StarGift],
+         title: String,
+-        theme: PresentationTheme
++        theme: PresentationTheme,
++        tintsTitle: Bool = false
+     ) {
+         self.context = context
+         self.icons = icons
+         self.title = title
+         self.theme = theme
++        self.tintsTitle = tintsTitle
+     }
+     
+     static func ==(lhs: GiftsTabItemComponent, rhs: GiftsTabItemComponent) -> Bool {
+@@ -79,9 +85,12 @@ private final class GiftsTabItemComponent: Component {
+         if lhs.theme !== rhs.theme {
+             return false
+         }
++        if lhs.tintsTitle != rhs.tintsTitle {
++            return false
++        }
+         return true
+     }
+-    
++
+     final class View: UIView {
+         private let title = ComponentView<Empty>()
+         private let icon = ComponentView<Empty>()
+@@ -99,9 +108,10 @@ private final class GiftsTabItemComponent: Component {
+             let effectiveColor = normalColor
+             
+             let titleSize = self.title.update(
+-                transition: .immediate,
++                transition: component.tintsTitle && self.title.view != nil ? transition : .immediate,
+                 component: AnyComponent(MultilineTextComponent(
+-                    text: .plain(NSAttributedString(string: component.title, font: Font.medium(15.0), textColor: effectiveColor))
++                    text: .plain(NSAttributedString(string: component.title, font: Font.medium(15.0), textColor: component.tintsTitle ? .white : effectiveColor)),
++                    tintColor: component.tintsTitle ? effectiveColor : nil
+                 )),
+                 environment: {},
+                 containerSize: CGSize(width: availableSize.width, height: 100.0)
+@@ -216,7 +226,7 @@ private final class GiftsTabItemComponent: Component {
+     }
+ }
+ 
+-final class PeerInfoPaneTabsContainerPaneNode: ASDisplayNode {
++public final class PeerInfoPaneTabsContainerPaneNode: ASDisplayNode {
+     private let pressed: () -> Void
+     
+     private let titleNode: ImmediateTextNode
+@@ -227,7 +237,7 @@ final class PeerInfoPaneTabsContainerPaneNode: ASDisplayNode {
+     private var icons: [ProfileGiftsContext.State.StarGift] = []
+     private var titleWidth: CGFloat?
+     
+-    init(pressed: @escaping () -> Void) {
++    public init(pressed: @escaping () -> Void) {
+         self.pressed = pressed
+         
+         self.titleNode = ImmediateTextNode()
+@@ -247,7 +257,7 @@ final class PeerInfoPaneTabsContainerPaneNode: ASDisplayNode {
+         self.pressed()
+     }
+     
+-    func updateText(context: AccountContext, title: String, icons: [ProfileGiftsContext.State.StarGift] = [], isSelected: Bool, presentationData: PresentationData) {
++    public func updateText(context: AccountContext, title: String, icons: [ProfileGiftsContext.State.StarGift] = [], isSelected: Bool, presentationData: PresentationData) {
+         self.isSelected = isSelected
+         self.titleNode.attributedText = NSAttributedString(string: title, font: Font.medium(14.0), textColor: isSelected ? presentationData.theme.list.itemAccentColor : presentationData.theme.list.itemSecondaryTextColor)
+         self.icons = icons
+@@ -338,7 +348,7 @@ final class PeerInfoPaneTabsContainerPaneNode: ASDisplayNode {
+         }
+     }
+     
+-    func updateLayout(height: CGFloat) -> CGFloat {
++    public func updateLayout(height: CGFloat) -> CGFloat {
+         let titleSize = self.titleNode.updateLayout(CGSize(width: 200.0, height: .greatestFiniteMagnitude))
+         let iconSize = CGSize(width: 18.0, height: 18.0)
+         let spacing: CGFloat = 1.0
+@@ -358,7 +368,7 @@ final class PeerInfoPaneTabsContainerPaneNode: ASDisplayNode {
+         return totalWidth
+     }
+     
+-    func layoutIcons(transition: ContainedViewLayoutTransition) {
++    public func layoutIcons(transition: ContainedViewLayoutTransition) {
+         guard let titleWidth = self.titleWidth else {
+             return
+         }
+@@ -387,31 +397,21 @@ final class PeerInfoPaneTabsContainerPaneNode: ASDisplayNode {
+         }
+     }
+     
+-    func updateArea(size: CGSize, sideInset: CGFloat) {
++    public func updateArea(size: CGSize, sideInset: CGFloat) {
+         self.buttonNode.frame = CGRect(origin: CGPoint(x: -sideInset, y: 0.0), size: CGSize(width: size.width + sideInset * 2.0, height: size.height))
+     }
+ }
+ 
+-struct PeerInfoPaneSpecifier: Equatable {
+-    var key: PeerInfoPaneKey
+-    var title: String
+-    var icons: [ProfileGiftsContext.State.StarGift]
++public struct PeerInfoPaneSpecifier: Equatable {
++    public var key: PeerInfoPaneKey
++    public var title: String
++    public var icons: [ProfileGiftsContext.State.StarGift]
+ }
+ 
+ private func interpolateFrame(from fromValue: CGRect, to toValue: CGRect, t: CGFloat) -> CGRect {
+     return CGRect(x: floorToScreenPixels(toValue.origin.x * t + fromValue.origin.x * (1.0 - t)), y: floorToScreenPixels(toValue.origin.y * t + fromValue.origin.y * (1.0 - t)), width: floorToScreenPixels(toValue.size.width * t + fromValue.size.width * (1.0 - t)), height: floorToScreenPixels(toValue.size.height * t + fromValue.size.height * (1.0 - t)))
+ }
+ 
+-/// The chat the shared-media panes list, with the context holder to resolve it through. A user's
+-/// profile opened from a channel's direct messages lists that channel's thread with the user, not
+-/// the profile's own chat, and that thread gets a holder of its own.
+-func peerInfoSharedMediaChatLocation(peerId: EnginePeer.Id, chatLocation: ChatLocation, chatLocationContextHolder: Atomic<ChatLocationContextHolder?>, sharedMediaFromForumTopic: (EnginePeer.Id, Int64)?) -> (peerId: EnginePeer.Id, chatLocation: ChatLocation, chatLocationContextHolder: Atomic<ChatLocationContextHolder?>) {
+-    guard let sharedMediaFromForumTopic else {
+-        return (peerId, chatLocation, chatLocationContextHolder)
+-    }
+-    return (sharedMediaFromForumTopic.0, .replyThread(message: peerInfoMonoforumThread(peerId: sharedMediaFromForumTopic.0, threadId: sharedMediaFromForumTopic.1)), Atomic(value: nil))
+-}
+-
+ private final class PeerInfoPendingPane {
+     let pane: PeerInfoPaneWrapper
+     private var disposable: Disposable?
+@@ -439,6 +439,7 @@ private final class PeerInfoPendingPane {
+         openAddStory: @escaping () -> Void,
+         paneDidScroll: @escaping () -> Void,
+         expandIfNeeded: @escaping () -> Void,
++        chatExternalWallpaper: ChatExternalWallpaper?,
+         ensureRectVisible: @escaping (UIView, CGRect) -> Void,
+         externalDataUpdated: @escaping (ContainedViewLayoutTransition) -> Void,
+         openShareLink: @escaping (String) -> Void
+@@ -557,7 +558,8 @@ private final class PeerInfoPendingPane {
+             let visualPaneNode = PeerInfoGifPaneNode(context: context, chatControllerInteraction: chatControllerInteraction, peerId: chatLocationPeerId, chatLocation: chatLocation, chatLocationContextHolder: chatLocationContextHolder, contentType: .gifs)
+             paneNode = visualPaneNode
+         case .groupsInCommon:
+-            paneNode = PeerInfoGroupsInCommonPaneNode(context: context, peerId: peerId, chatControllerInteraction: chatControllerInteraction, openPeerContextAction: openPeerContextAction, groupsInCommonContext: data.groupsInCommon!)
++            // The user the groups are shared with: on a secret chat's profile that is not the secret chat `peerId` names.
++            paneNode = PeerInfoGroupsInCommonPaneNode(context: context, peerId: data.peer?.id ?? peerId, chatControllerInteraction: chatControllerInteraction, openPeerContextAction: openPeerContextAction, groupsInCommonContext: data.groupsInCommon!)
+         case .members:
+             if case let .longList(membersContext) = data.members {
+                 paneNode = PeerInfoMembersPaneNode(context: context, peerId: peerId, membersContext: membersContext, addMemberAction: {
+@@ -573,9 +575,18 @@ private final class PeerInfoPendingPane {
+         case .savedMessagesChats:
+             paneNode = PeerInfoChatListPaneNode(context: context, navigationController: chatControllerInteraction.navigationController)
+         case .savedMessages:
+-            paneNode = PeerInfoChatPaneNode(context: context, chatLocation: .replyThread(message: ChatReplyThreadMessage(peerId: context.account.peerId, threadId: peerId.toInt64(), channelMessageId: nil, isChannelPost: false, isForumPost: false, isMonoforumPost: false, maxMessage: nil, maxReadIncomingMessageId: nil, maxReadOutgoingMessageId: nil, unreadCount: 0, initialFilledHoles: IndexSet(), initialAnchor: .automatic, isNotAvailable: false)), tag: nil, hideTopPanels: true, navigationController: chatControllerInteraction.navigationController)
++            let chatPaneNode = PeerInfoChatPaneNode(context: context, chatLocation: .replyThread(message: ChatReplyThreadMessage(peerId: context.account.peerId, threadId: peerId.toInt64(), channelMessageId: nil, isChannelPost: false, isForumPost: false, isMonoforumPost: false, maxMessage: nil, maxReadIncomingMessageId: nil, maxReadOutgoingMessageId: nil, unreadCount: 0, initialFilledHoles: IndexSet(), initialAnchor: .automatic, isNotAvailable: false)), tag: nil, hideTopPanels: true, externalWallpaper: chatExternalWallpaper, navigationController: chatControllerInteraction.navigationController)
++            // A jump in the history with the page below the pin pins the page first.
++            chatPaneNode.expandIfNeeded = {
++                expandIfNeeded()
++            }
++            paneNode = chatPaneNode
+         case .polls:
+-            paneNode = PeerInfoChatPaneNode(context: context, chatLocation: .peer(id: peerId), tag: .polls, navigationController: chatControllerInteraction.navigationController)
++            let chatPaneNode = PeerInfoChatPaneNode(context: context, chatLocation: .peer(id: peerId), tag: .polls, externalWallpaper: chatExternalWallpaper, navigationController: chatControllerInteraction.navigationController)
++            chatPaneNode.expandIfNeeded = {
++                expandIfNeeded()
++            }
++            paneNode = chatPaneNode
+         }
+         paneNode.externalDataUpdated = externalDataUpdated
+         paneNode.parentController = parentController
+@@ -593,7 +604,7 @@ private final class PeerInfoPendingPane {
+     }
+ }
+ 
+-final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegate {
++public final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegate {
+     private let context: AccountContext
+     private let peerId: EnginePeer.Id
+     private let chatLocation: ChatLocation
+@@ -601,9 +612,9 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
+     private let isMediaOnly: Bool
+     private let sharedMediaFromForumTopic: (EnginePeer.Id, Int64)?
+     
+-    weak var parentController: ViewController?
++    public weak var parentController: ViewController?
+     
+-    let headerContainer: UIView
++    public let headerContainer: UIView
+     
+     private let tabsBackgroundContainer: GlassBackgroundContainerView
+     private let tabsBackgroundView: GlassBackgroundView
+@@ -612,16 +623,16 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
+     
+     private var actionPanel: ComponentView<Empty>?
+     
+-    let isReady = Promise<Bool>()
+-    var didSetIsReady = false
++    public let isReady = Promise<Bool>()
++    public var didSetIsReady = false
+     
+     private var currentParams: (size: CGSize, sideInset: CGFloat, bottomInset: CGFloat, topInset: CGFloat, deviceMetrics: DeviceMetrics, visibleHeight: CGFloat, expansionFraction: CGFloat, presentationData: PresentationData, data: PeerInfoScreenData?, areTabsHidden: Bool, disableTabSwitching: Bool, navigationHeight: CGFloat)?
+     
+-    private(set) var currentPaneKey: PeerInfoPaneKey?
+-    var pendingSwitchToPaneKey: PeerInfoPaneKey?
+-    var expandOnSwitch = false
++    public private(set) var currentPaneKey: PeerInfoPaneKey?
++    public var pendingSwitchToPaneKey: PeerInfoPaneKey?
++    public var expandOnSwitch = false
+     
+-    var currentPane: PeerInfoPaneWrapper? {
++    public var currentPane: PeerInfoPaneWrapper? {
+         if let currentPaneKey = self.currentPaneKey {
+             return self.currentPanes[currentPaneKey]
+         } else {
+@@ -633,7 +644,7 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
+     private let nextPaneStatusPromise = Promise<PeerInfoStatusData?>(nil)
+     private let paneTransitionPromise = ValuePromise<CGFloat?>(nil)
+     
+-    var currentPaneStatus: Signal<(PeerInfoStatusData?, PeerInfoStatusData?, CGFloat?), NoError> {
++    public var currentPaneStatus: Signal<(PeerInfoStatusData?, PeerInfoStatusData?, CGFloat?), NoError> {
+         return combineLatest(queue: Queue.mainQueue(), self.currentPaneStatusPromise.get(), self.nextPaneStatusPromise.get(), self.paneTransitionPromise.get())
+     }
+     
+@@ -646,31 +657,122 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
+     
+     private var isDraggingTabs: Bool = false
+     private var transitionFraction: CGFloat = 0.0
++
++    /// The wallpaper the chat tabs (Saved, Polls) show instead of their own, asked when a chat pane is made: Profile v2
++    /// owns it (`ProfileChatWallpaper`); nil in today's screen, whose chats draw their own.
++    public var chatExternalWallpaper: (() -> ChatExternalWallpaper?)?
++
++    /// The interactive swipe between tabs under way (`peerInfoTabSwipe`); nil at rest.
++    public var tabSwipe: PeerInfoTabSwipe? {
++        return peerInfoTabSwipe(availablePanes: self.currentParams?.data?.availablePanes ?? [], currentKey: self.currentPaneKey, transitionFraction: self.transitionFraction)
++    }
++
++    /// The tabs whose panes exist now, ready or loading.
++    public var loadedPaneKeys: Set<PeerInfoPaneKey> {
++        return Set(self.currentPanes.keys).union(self.pendingPanes.keys)
++    }
++
++    public var selectionPanelNode: PeerInfoSelectionPanelNode?
+     
+-    var selectionPanelNode: PeerInfoSelectionPanelNode?
+-    
+-    var chatControllerInteraction: ChatControllerInteraction?
+-    var openPeerContextAction: ((Bool, EnginePeer, ASDisplayNode, ContextGesture?) -> Void)?
+-    var openAddMemberAction: (() -> Void)?
+-    var requestPerformPeerMemberAction: ((PeerInfoMember, PeerMembersListAction) -> Void)?
++    public var chatControllerInteraction: ChatControllerInteraction?
++    public var openPeerContextAction: ((Bool, EnginePeer, ASDisplayNode, ContextGesture?) -> Void)?
++    public var openAddMemberAction: (() -> Void)?
++    public var requestPerformPeerMemberAction: ((PeerInfoMember, PeerMembersListAction) -> Void)?
+     
+-    var currentPaneUpdated: ((Bool) -> Void)?
+-    var requestExpandTabs: (() -> Bool)?
+-    var requestUpdate: ((ContainedViewLayoutTransition) -> Void)?
++    public var currentPaneUpdated: ((Bool) -> Void)?
++    public var requestExpandTabs: (() -> Bool)?
++    public var requestUpdate: ((ContainedViewLayoutTransition) -> Void)?
+ 
+-    var openMediaCalendar: (() -> Void)?
+-    var openAddStory: (() -> Void)?
+-    var openShareLink: ((String) -> Void)?
+-    var paneDidScroll: (() -> Void)?
++    public var openMediaCalendar: (() -> Void)?
++    public var openAddStory: (() -> Void)?
++    public var openShareLink: ((String) -> Void)?
++    public var paneDidScroll: (() -> Void)?
+     
+-    var ensurePaneRectVisible: ((UIView, CGRect) -> Void)?
++    public var ensurePaneRectVisible: ((UIView, CGRect) -> Void)?
+     
+     private var currentAvailablePanes: [PeerInfoPaneKey]?
+     private let updatedPresentationData: (initial: PresentationData, signal: Signal<PresentationData, NoError>)?
++    /// Per tab (v2's coloured profile, 2026-11-12): the presentation data a tab is created with, and the one it is laid out
++    /// with. Unset, every tab takes the container's own (today's screen).
++    public var updatedPresentationDataForPane: ((PeerInfoPaneKey) -> (initial: PresentationData, signal: Signal<PresentationData, NoError>)?)?
++    public var presentationDataForPane: ((PeerInfoPaneKey, PresentationData) -> PresentationData)?
++    /// false (v2): the container draws no background; the page's own colour shows through the tabs (the user's decision
++    /// of 2026-11-12: tabs have no backgrounds of their own). Today's screen draws the theme's.
++    public var drawsBackground = true
++    /// v2: the panes that otherwise follow the app's theme (Files, Voice, Music, Posts) take the per-layout one (the
++    /// profile's colours), animated with the layout; Groups in Common and Members animate their islands' colour.
++    public var panesFollowLayoutPresentationData = false
++    /// v2: the tab titles' colour animates as a layer property on a theme change (the look switch), with no cross-fade.
++    public var tintsTabTitles = false
++    /// With `panesFollowLayoutPresentationData`: the theme every look derives from, for what the tabs' rows draw once and
++    /// do not tint (avatars, thumbnails, icons: `ItemListPeerItem.avatarTheme`, `ListMessageItem.baseTheme`), so a look
++    /// switch does not redraw it. Set before each update.
++    public var paneBaseTheme: PresentationTheme?
++    /// v2's coloured profile: the screen-fixed view the tabs' islands show through portals (nil: the theme's island
++    /// colour).
++    public private(set) var islandBackgroundSource: PortalSourceView?
++
++    /// v2: the page's colour around the tabs' islands (nil: the theme's grouped background).
++    public private(set) var islandMaskColor: UIColor?
++
++    public func updateIslandMaskColor(_ color: UIColor?, transition: ContainedViewLayoutTransition) {
++        if color == self.islandMaskColor {
++            return
++        }
++        self.islandMaskColor = color
++        for (_, pane) in self.currentPanes {
++            (pane.node as? PeerInfoIslandPane)?.updateIslandMaskColor(color, transition: transition)
++        }
++        for (_, pane) in self.pendingPanes {
++            (pane.pane.node as? PeerInfoIslandPane)?.updateIslandMaskColor(color, transition: .immediate)
++        }
++    }
++
++    public func updateIslandBackgroundSource(_ source: PortalSourceView?, transition: ContainedViewLayoutTransition) {
++        if source === self.islandBackgroundSource {
++            return
++        }
++        self.islandBackgroundSource = source
++        for (_, pane) in self.currentPanes {
++            (pane.node as? PeerInfoIslandPane)?.updateIslandBackgroundSource(source, transition: transition)
++        }
++        for (_, pane) in self.pendingPanes {
++            (pane.pane.node as? PeerInfoIslandPane)?.updateIslandBackgroundSource(source, transition: .immediate)
++        }
++    }
++    /// What the tabs do when Posts appears while another tab is open. `.select` (today's, since 2023's stories): Posts
++    /// opens. v2 keeps the open tab (the user's decision of 2026-11-12), except on a story album's entry until the user
++    /// switches tabs.
++    public var storiesAppearing: PeerInfoStoriesAppearing = .select
++    /// The user switched tabs (a tab's tap, a swipe), for `.selectUntilUserSwitchesTabs`.
++    private var userSwitchedTabs = false
++    /// v2's coloured profile: the strip's glass tint (the header buttons' tint over the profile's colour). nil: the
++    /// theme's panel glass (today's).
++    public var tabsBackgroundTint: GlassBackgroundView.TintColor?
++    private var appliedTabsBackground: (size: CGSize, isDark: Bool)?
++
++    /// v2: the strip's tint set at once, between layouts: a hand-stepped tint fade. UIKit's animated change of a glass
++    /// effect's tint jumps to the new tint at its start (measured on K2, 2026-11-13).
++    public func applyTabsBackgroundTint(_ tint: GlassBackgroundView.TintColor?) {
++        self.tabsBackgroundTint = tint
++        guard let applied = self.appliedTabsBackground else {
++            return
++        }
++        self.tabsBackgroundView.update(size: applied.size, cornerRadius: applied.size.height * 0.5, isDark: applied.isDark, tintColor: tint ?? .init(kind: .panel), transition: .immediate)
++    }
++
++    /// The tabs' own view (their titles) inside the strip's glass: v2 cross-fades it, never the glass.
++    public var tabsContentView: UIView? {
++        return self.tabsContainer.view
++    }
++
++    private func paneLayoutPresentationData(_ key: PeerInfoPaneKey, _ presentationData: PresentationData) -> PresentationData {
++        return self.presentationDataForPane?(key, presentationData) ?? presentationData
++    }
+     
+     private let initialPaneKey: PeerInfoPaneKey?
+     
+-    init(context: AccountContext, updatedPresentationData: (initial: PresentationData, signal: Signal<PresentationData, NoError>)?, peerId: EnginePeer.Id, chatLocation: ChatLocation, sharedMediaFromForumTopic: (EnginePeer.Id, Int64)?, chatLocationContextHolder: Atomic<ChatLocationContextHolder?>, isMediaOnly: Bool, initialPaneKey: PeerInfoPaneKey?, initialStoryFolderId: Int64?, initialGiftCollectionId: Int64?, switchToMediaTarget: PeerInfoSwitchToMediaTarget?) {
++    public init(context: AccountContext, updatedPresentationData: (initial: PresentationData, signal: Signal<PresentationData, NoError>)?, peerId: EnginePeer.Id, chatLocation: ChatLocation, sharedMediaFromForumTopic: (EnginePeer.Id, Int64)?, chatLocationContextHolder: Atomic<ChatLocationContextHolder?>, isMediaOnly: Bool, initialPaneKey: PeerInfoPaneKey?, initialStoryFolderId: Int64?, initialGiftCollectionId: Int64?, switchToMediaTarget: PeerInfoSwitchToMediaTarget?) {
+         self.context = context
+         self.updatedPresentationData = updatedPresentationData
+         self.peerId = peerId
+@@ -694,7 +796,7 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
+         self.headerContainer.addSubview(self.tabsBackgroundContainer)
+     }
+     
+-    override func didLoad() {
++    public override func didLoad() {
+         super.didLoad()
+         
+         let panRecognizer = InteractiveTransitionGestureRecognizer(target: self, action: #selector(self.panGesture(_:)), allowedDirections: { [weak self] point in
+@@ -739,11 +841,11 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
+         self.view.addGestureRecognizer(panRecognizer)
+     }
+     
+-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
++    public func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+         return false
+     }
+     
+-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
++    public func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+         if let _ = otherGestureRecognizer as? InteractiveTransitionGestureRecognizer {
+             return false
+         }
+@@ -815,6 +917,7 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
+                     let switchToKey = availablePanes[updatedIndex]
+                     if switchToKey != self.currentPaneKey && self.currentPanes[switchToKey] != nil{
+                         self.currentPaneKey = switchToKey
++                        self.userSwitchedTabs = true
+                     }
+                 }
+                 self.transitionFraction = 0.0
+@@ -828,7 +931,7 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
+         }
+     }
+     
+-    func scrollToTop() -> Bool {
++    public func scrollToTop() -> Bool {
+         if let currentPane = self.currentPane {
+             return currentPane.node.scrollToTop()
+         } else {
+@@ -836,19 +939,19 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
+         }
+     }
+     
+-    func findLoadedMessage(id: EngineMessage.Id) -> EngineMessage? {
++    public func findLoadedMessage(id: EngineMessage.Id) -> EngineMessage? {
+         return self.currentPane?.node.findLoadedMessage(id: id)
+     }
+     
+-    func updateHiddenMedia() {
++    public func updateHiddenMedia() {
+         self.currentPane?.node.updateHiddenMedia()
+     }
+     
+-    func transitionNodeForGallery(messageId: EngineMessage.Id, media: EngineMedia) -> (ASDisplayNode, CGRect, () -> (UIView?, UIView?))? {
++    public func transitionNodeForGallery(messageId: EngineMessage.Id, media: EngineMedia) -> (ASDisplayNode, CGRect, () -> (UIView?, UIView?))? {
+         return self.currentPane?.node.transitionNodeForGallery(messageId: messageId, media: media)
+     }
+     
+-    func updateSelectedMessageIds(_ selectedMessageIds: Set<EngineMessage.Id>?, animated: Bool) {
++    public func updateSelectedMessageIds(_ selectedMessageIds: Set<EngineMessage.Id>?, animated: Bool) {
+         for (_, pane) in self.currentPanes {
+             pane.node.updateSelectedMessages(animated: animated)
+         }
+@@ -857,7 +960,7 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
+         }
+     }
+     
+-    func updateSelectedStoryIds(_ selectedStoryIds: Set<Int32>?, animated: Bool) {
++    public func updateSelectedStoryIds(_ selectedStoryIds: Set<Int32>?, animated: Bool) {
+         for (_, pane) in self.currentPanes {
+             if let paneNode = pane.node as? PeerInfoStoryPaneNode {
+                 paneNode.updateSelectedStories(selectedStoryIds: selectedStoryIds, animated: animated)
+@@ -870,7 +973,7 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
+         }
+     }
+     
+-    func updatePaneIsReordering(isReordering: Bool, animated: Bool) {
++    public func updatePaneIsReordering(isReordering: Bool, animated: Bool) {
+         for (_, pane) in self.currentPanes {
+             if let paneNode = pane.node as? PeerInfoStoryPaneNode {
+                 paneNode.updateIsReordering(isReordering: isReordering, animated: animated)
+@@ -887,7 +990,7 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
+         }
+     }
+     
+-    func openTabContextMenu(key: PeerInfoPaneKey, sourceView: UIView, gesture: ContextGesture?) {
++    public func openTabContextMenu(key: PeerInfoPaneKey, sourceView: UIView, gesture: ContextGesture?) {
+         guard let params = self.currentParams, let sourceView = sourceView as? ContextExtractedContentContainingView else {
+             return
+         }
+@@ -933,9 +1036,9 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
+     
+     /// iPhone Duo: the side strip on each side. The container (and the background it paints) stays full
+     /// width; the tabs and the panes are laid out between the strips.
+-    var stripInsets: (left: CGFloat, right: CGFloat) = (0.0, 0.0)
++    public var stripInsets: (left: CGFloat, right: CGFloat) = (0.0, 0.0)
+ 
+-    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
++    public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+         let result = super.hitTest(point, with: event)
+         // A touch in a strip lands on the container itself; the pane beside it takes it, so a drag there
+         // scrolls the pane rather than the profile.
+@@ -947,7 +1050,7 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
+         return result
+     }
+ 
+-    func update(size: CGSize, sideInset: CGFloat, topInset: CGFloat, bottomInset: CGFloat, deviceMetrics: DeviceMetrics, visibleHeight: CGFloat, expansionFraction: CGFloat, presentationData: PresentationData, data: PeerInfoScreenData?, areTabsHidden: Bool, disableTabSwitching: Bool, navigationHeight: CGFloat, transition: ContainedViewLayoutTransition) {
++    public func update(size: CGSize, sideInset: CGFloat, topInset: CGFloat, bottomInset: CGFloat, deviceMetrics: DeviceMetrics, visibleHeight: CGFloat, expansionFraction: CGFloat, presentationData: PresentationData, data: PeerInfoScreenData?, areTabsHidden: Bool, disableTabSwitching: Bool, navigationHeight: CGFloat, transition: ContainedViewLayoutTransition) {
+         let previousAvailablePanes = self.currentAvailablePanes
+         let availablePanes = data?.availablePanes ?? []
+         self.currentAvailablePanes = data?.availablePanes
+@@ -957,7 +1060,7 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
+         let previousCurrentPaneKey = self.currentPaneKey
+         var updateCurrentPaneStatus = false
+         
+-        if let previousAvailablePanes, !previousAvailablePanes.contains(.stories), availablePanes.contains(.stories) {
++        if let previousAvailablePanes, !previousAvailablePanes.contains(.stories), availablePanes.contains(.stories), peerInfoSelectsAppearingStories(self.storiesAppearing, userSwitchedTabs: self.userSwitchedTabs) {
+             self.pendingSwitchToPaneKey = .stories
+         }
+         
+@@ -1004,7 +1107,11 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
+             }
+         }
+         
+-        self.backgroundColor = backgroundColor
++        if self.drawsBackground {
++            self.backgroundColor = backgroundColor
++        } else if self.backgroundColor != nil {
++            self.backgroundColor = nil
++        }
+ 
+         let isScrollingLockedAtTop = expansionFraction < 1.0 - CGFloat.ulpOfOne
+ 
+@@ -1071,7 +1178,7 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
+                 }
+                 let pane = PeerInfoPendingPane(
+                     context: self.context,
+-                    updatedPresentationData: self.updatedPresentationData,
++                    updatedPresentationData: self.updatedPresentationDataForPane?(key) ?? self.updatedPresentationData,
+                     chatControllerInteraction: self.chatControllerInteraction!,
+                     data: data,
+                     openPeerContextAction: { [weak self] recommended, peer, node, gesture in
+@@ -1121,6 +1228,7 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
+                     expandIfNeeded: { [weak self] in
+                         let _ = self?.requestExpandTabs?()
+                     },
++                    chatExternalWallpaper: key.isChat ? self.chatExternalWallpaper?() : nil,
+                     ensureRectVisible: { [weak self] sourceView, rect in
+                         guard let self else {
+                             return
+@@ -1141,8 +1249,35 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
+                     }
+                 )
+                 self.pendingPanes[key] = pane
++                (pane.pane.node as? PeerInfoIslandPane)?.updateIslandBackgroundSource(self.islandBackgroundSource, transition: .immediate)
++                (pane.pane.node as? PeerInfoIslandPane)?.updateIslandMaskColor(self.islandMaskColor, transition: .immediate)
++                if self.panesFollowLayoutPresentationData {
++                    if let paneNode = pane.pane.node as? PeerInfoVisualMediaPaneNode {
++                        paneNode.followsLayoutPresentationData = true
++                        paneNode.baseTheme = { [weak self] in
++                            return self?.paneBaseTheme
++                        }
++                    } else if let paneNode = pane.pane.node as? PeerInfoStoryPaneNode {
++                        paneNode.followsLayoutPresentationData = true
++                    } else if let paneNode = pane.pane.node as? PeerInfoGroupsInCommonPaneNode {
++                        paneNode.animatesThemeChanges = true
++                        paneNode.baseTheme = { [weak self] in
++                            return self?.paneBaseTheme
++                        }
++                    } else if let paneNode = pane.pane.node as? PeerInfoMembersPaneNode {
++                        paneNode.animatesThemeChanges = true
++                        paneNode.baseTheme = { [weak self] in
++                            return self?.paneBaseTheme
++                        }
++                    } else if let paneNode = pane.pane.node as? PeerInfoGiftsPaneNode {
++                        paneNode.followsLookSwitch = true
++                        paneNode.baseTheme = { [weak self] in
++                            return self?.paneBaseTheme
++                        }
++                    }
++                }
+                 pane.pane.node.frame = paneFrame
+-                pane.pane.update(size: paneFrame.size, topInset: topInset + effectiveTabsHeight, sideInset: sideInset, bottomInset: bottomInset, deviceMetrics: deviceMetrics, visibleHeight: visibleHeight, isScrollingLockedAtTop: isScrollingLockedAtTop, expandProgress: expansionFraction, navigationHeight: navigationHeight, presentationData: presentationData, synchronous: true, transition: .immediate)
++                pane.pane.update(size: paneFrame.size, topInset: topInset + effectiveTabsHeight, sideInset: sideInset, bottomInset: bottomInset, deviceMetrics: deviceMetrics, visibleHeight: visibleHeight, isScrollingLockedAtTop: isScrollingLockedAtTop, expandProgress: expansionFraction, navigationHeight: navigationHeight, presentationData: self.paneLayoutPresentationData(key, presentationData), synchronous: true, transition: .immediate)
+                 let paneNode = pane.pane.node
+                 pane.pane.node.tabBarOffsetUpdated = { [weak self, weak paneNode] transition in
+                     guard let strongSelf = self, let paneNode = paneNode, let currentPane = strongSelf.currentPane, paneNode === currentPane.node else {
+@@ -1158,7 +1293,7 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
+         
+         for (key, pane) in self.pendingPanes {
+             pane.pane.node.frame = paneFrame
+-            pane.pane.update(size: paneFrame.size, topInset: effectiveTabsHeight + topInset, sideInset: sideInset, bottomInset: bottomInset, deviceMetrics: deviceMetrics, visibleHeight: visibleHeight, isScrollingLockedAtTop: isScrollingLockedAtTop, expandProgress: expansionFraction, navigationHeight: navigationHeight, presentationData: presentationData, synchronous: self.currentPaneKey == nil, transition: .immediate)
++            pane.pane.update(size: paneFrame.size, topInset: effectiveTabsHeight + topInset, sideInset: sideInset, bottomInset: bottomInset, deviceMetrics: deviceMetrics, visibleHeight: visibleHeight, isScrollingLockedAtTop: isScrollingLockedAtTop, expandProgress: expansionFraction, navigationHeight: navigationHeight, presentationData: self.paneLayoutPresentationData(key, presentationData), synchronous: self.currentPaneKey == nil, transition: .immediate)
+             
+             if pane.isReady {
+                 self.pendingPanes.removeValue(forKey: key)
+@@ -1256,7 +1391,7 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
+                         paneCompletion()
+                     })
+                 }
+-                pane.update(size: paneFrame.size, topInset: effectiveTabsHeight + topInset, sideInset: sideInset, bottomInset: bottomInset, deviceMetrics: deviceMetrics, visibleHeight: visibleHeight, isScrollingLockedAtTop: isScrollingLockedAtTop, expandProgress: expansionFraction, navigationHeight: navigationHeight, presentationData: presentationData, synchronous: paneWasAdded, transition: paneTransition)
++                pane.update(size: paneFrame.size, topInset: effectiveTabsHeight + topInset, sideInset: sideInset, bottomInset: bottomInset, deviceMetrics: deviceMetrics, visibleHeight: visibleHeight, isScrollingLockedAtTop: isScrollingLockedAtTop, expandProgress: expansionFraction, navigationHeight: navigationHeight, presentationData: self.paneLayoutPresentationData(key, presentationData), synchronous: paneWasAdded, transition: paneTransition)
+             }
+         }
+ 
+@@ -1346,7 +1481,7 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
+                             icons = Array(gifts)
+                         }
+                         content = .custom(AnyComponent(
+-                            GiftsTabItemComponent(context: self.context, icons: icons, title: presentationData.strings.PeerInfo_PaneGifts, theme: presentationData.theme)
++                            GiftsTabItemComponent(context: self.context, icons: icons, title: presentationData.strings.PeerInfo_PaneGifts, theme: presentationData.theme, tintsTitle: self.tintsTabTitles)
+                         ))
+                         canReorder = true
+                     case .polls:
+@@ -1374,6 +1509,7 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
+                                 }
+                                 return
+                             }
++                            self.userSwitchedTabs = true
+                             if self.currentPanes[paneKey] != nil {
+                                 self.currentPaneKey = paneKey
+                                 
+@@ -1411,7 +1547,8 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
+                 selectedTab: availablePanes.count > 1 ? self.currentPaneKey.flatMap { HorizontalTabsComponent.Tab.Id($0) } : nil,
+                 isEditing: false,
+                 layout: .fit,
+-                liftWhileSwitching: deviceMetrics.type != .tablet
++                liftWhileSwitching: deviceMetrics.type != .tablet,
++                tintsTitles: self.tintsTabTitles
+             )),
+             environment: {},
+             containerSize: tabsContainerSize
+@@ -1424,7 +1561,8 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
+         self.tabsBackgroundContainer.update(size: tabContainerFrame.size, isDark: presentationData.theme.overallDarkAppearance, transition: ComponentTransition(transition))
+         
+         transition.updateFrame(view: self.tabsBackgroundView, frame: CGRect(origin: CGPoint(), size: tabContainerFrame.size))
+-        self.tabsBackgroundView.update(size: tabContainerFrame.size, cornerRadius: tabContainerFrame.height * 0.5, isDark: presentationData.theme.overallDarkAppearance, tintColor: .init(kind: .panel), transition: ComponentTransition(transition))
++        self.tabsBackgroundView.update(size: tabContainerFrame.size, cornerRadius: tabContainerFrame.height * 0.5, isDark: presentationData.theme.overallDarkAppearance, tintColor: self.tabsBackgroundTint ?? .init(kind: .panel), transition: ComponentTransition(transition))
++        self.appliedTabsBackground = (tabContainerFrame.size, presentationData.theme.overallDarkAppearance)
+         
+         ComponentTransition(transition).setAlpha(view: self.tabsBackgroundContainer, alpha: tabsAlpha)
+         
+@@ -1438,11 +1576,11 @@ final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizerDelegat
+             tabsContainerView.updateTabSwitchFraction(fraction: self.transitionFraction, isDragging: self.isDraggingTabs, transition: ComponentTransition(transition))
+         }
+                 
+-        for (_, pane) in self.pendingPanes {
++        for (key, pane) in self.pendingPanes {
+             pane.pane.node.accessibilityElementsHidden = true
+             let paneTransition: ContainedViewLayoutTransition = .immediate
+             paneTransition.updateFrame(node: pane.pane.node, frame: paneFrame)
+-            pane.pane.update(size: paneFrame.size, topInset: effectiveTabsHeight + topInset, sideInset: sideInset, bottomInset: bottomInset, deviceMetrics: deviceMetrics, visibleHeight: visibleHeight, isScrollingLockedAtTop: isScrollingLockedAtTop, expandProgress: expansionFraction, navigationHeight: navigationHeight, presentationData: presentationData, synchronous: true, transition: paneTransition)
++            pane.pane.update(size: paneFrame.size, topInset: effectiveTabsHeight + topInset, sideInset: sideInset, bottomInset: bottomInset, deviceMetrics: deviceMetrics, visibleHeight: visibleHeight, isScrollingLockedAtTop: isScrollingLockedAtTop, expandProgress: expansionFraction, navigationHeight: navigationHeight, presentationData: self.paneLayoutPresentationData(key, presentationData), synchronous: true, transition: paneTransition)
+         }
+         
+         var removeKeys: [PeerInfoPaneKey] = []
