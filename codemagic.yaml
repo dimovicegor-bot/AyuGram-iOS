@@ -64,6 +64,13 @@ workflows:
 
   ruslangram-dylib:
     name: RuslanGram dylib lab
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: ruslangram-dylib-lab
+          include: true
+      cancel_previous_builds: false
     instance_type: mac_mini_m2
     max_build_duration: 15
     environment:
