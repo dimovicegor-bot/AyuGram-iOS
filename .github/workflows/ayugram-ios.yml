@@ -44,7 +44,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ayugram-ios-${{ inputs.source_ref != '' && 'integration' || (inputs.variant || 'standard') }}
+  group: ayugram-ios-${{ inputs.source_ref != '' && 'integration-v2' || (inputs.variant || 'standard') }}
   cancel-in-progress: false
 
 jobs:
