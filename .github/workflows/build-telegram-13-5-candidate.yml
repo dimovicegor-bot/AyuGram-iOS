@@ -1,0 +1,30 @@
+name: RuslanGram 13.5 candidate build
+
+on:
+  push:
+    branches: [standard]
+    paths:
+      - '.github/workflows/build-telegram-13-5-candidate.yml'
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: 'Reviewed Telegram 13.5 integration commit'
+        type: string
+        required: true
+        default: '0d8410873201acc22c94e0d88a49bdc2168bf5f0'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/ayugram-ios.yml
+    with:
+      source_ref: ${{ inputs.source_ref || '0d8410873201acc22c94e0d88a49bdc2168bf5f0' }}
+      variant: standard
+      configuration: release_arm64
+    secrets:
+      TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+      TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APP_BUNDLE_ID: ${{ secrets.APP_BUNDLE_ID }}
