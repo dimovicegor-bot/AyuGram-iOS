@@ -164,10 +164,23 @@ def check_push_relay(source: Path):
 
 def check_deferred_reads(source: Path):
     core = source / 'submodules/TelegramCore/Sources'
-    earliest = (core / 'TelegramEngine/Messages/EarliestUnseenPersonalMentionMessage.swift').read_text()
-    # Clearing a stale counter must never mark every mention in the chat read on the server.
-    assert 'addSynchronizeMarkAllUnseenPersonalMessagesOperation' not in earliest
-    assert earliest.count('ayuEarliestUnseenWithRefetch(account: account') == 2 and 'case .refetch' in earliest
+    # Telegram 13.5 replaces the tag-based jump with versioned counter keys.
+    # A failed fill must remain loading, never signal an empty counter/read-all.
+    next_unseen = core / 'TelegramEngine/Messages/NextUnseenMessage.swift'
+    if next_unseen.is_file():
+        earliest = next_unseen.read_text()
+        jump = declaration(earliest, 'func _internal_nextUnseenMessage(')
+        adapter = declaration(earliest, 'func _internal_earliestUnseenMessage(')
+        assert 'addSynchronizeMarkAllUnseenPersonalMessagesOperation' not in earliest
+        assert 'transaction.getMessageCounterHoles(key) != holes || transaction.getMessageCounterVersion(key) != version' in jump
+        assert re.search(r'if progressed\s*\{\s*return _internal_nextUnseenMessage\(', jump)
+        assert re.search(r'if progressed\s*\{[^}]+\}\s*Logger\.shared\.log\([^\n]+\n\s*return \.single\(\.loading\)', jump)
+        assert re.search(r'case \.loading:\s*return \.loading', adapter)
+        assert re.search(r'case \.none:\s*return \.result\(nil\)', adapter)
+    else:
+        earliest = (core / 'TelegramEngine/Messages/EarliestUnseenPersonalMentionMessage.swift').read_text()
+        assert 'addSynchronizeMarkAllUnseenPersonalMessagesOperation' not in earliest
+        assert earliest.count('ayuEarliestUnseenWithRefetch(account: account') == 2 and 'case .refetch' in earliest
     actions = (core / 'State/ManagedConsumePersonalMessagesActions.swift').read_text()
     assert 'ayuDeferReactionRead(transaction: transaction, id: id)' in actions and 'ayuDeferMentionRead(transaction: transaction, id: id)' in actions
     receipts = (core / 'TelegramEngine/Messages/AyuGramManualReceipts.swift').read_text()
