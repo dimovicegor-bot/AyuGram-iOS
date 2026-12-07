@@ -1,0 +1,84 @@
+submodules/TelegramUI/Components/Chat/ChatMessageInteractiveFileNode/Sources/ChatMessageInteractiveFileNode.swift
+diff --git a/submodules/TelegramUI/Components/Chat/ChatMessageInteractiveFileNode/Sources/ChatMessageInteractiveFileNode.swift b/submodules/TelegramUI/Components/Chat/ChatMessageInteractiveFileNode/Sources/ChatMessageInteractiveFileNode.swift
+index 879072447d3..1430c5df13e 100644
+--- a/submodules/TelegramUI/Components/Chat/ChatMessageInteractiveFileNode/Sources/ChatMessageInteractiveFileNode.swift
++++ b/submodules/TelegramUI/Components/Chat/ChatMessageInteractiveFileNode/Sources/ChatMessageInteractiveFileNode.swift
+@@ -1,3 +1,4 @@
++import SGSimpleSettings
+ import Foundation
+ import UIKit
+ import AsyncDisplayKit
+@@ -455,19 +456,24 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
+         return true
+     }
+ 
++    // Keep the fork's Apple speech preference without disabling the upstream server trial or secret-chat safeguards.
++    private static func ayuUsesAppleTranscription(context: AccountContext, peerId: EnginePeer.Id) -> Bool {
++        return peerId.namespace != Namespaces.Peer.SecretChat && (context.sharedContext.immediateExperimentalUISettings.localTranscription || SGSimpleSettings.shared.transcriptionBackend == SGSimpleSettings.TranscriptionBackend.apple.rawValue)
++    }
++
+     private func transcribe() {
+         guard self.arguments != nil, let context = self.context, let message = self.message else {
+             return
+         }
+         
+-        if !context.isPremium, case .inProgress = self.audioTranscriptionState {
++        if case .inProgress = self.audioTranscriptionState {
+             return
+         }
+         
+         let transcriptionText = self.forcedAudioTranscriptionText ?? transcribedText(message: EngineMessage(message))
+         // On the device (the speech settings, on by default without Premium) no trial is needed; the server's
+         // transcription passes the trial check first (here, or before the device hands a message to the server).
+-        if transcriptionText == nil && !LocalMessageTranscription.isEnabled(context: context, peerId: message.id.peerId) && !self.serverTranscriptionAllowed() {
++        if transcriptionText == nil && !LocalMessageTranscription.isEnabled(context: context, peerId: message.id.peerId) && !Self.ayuUsesAppleTranscription(context: context, peerId: message.id.peerId) && !self.serverTranscriptionAllowed() {
+             return
+         }
+         
+@@ -487,7 +493,7 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
+                 }
+                 // Made the other way than the switch says now: made anew the new way (the guide of 2026-11-24, §8.3). Asked
+                 // only when nothing starts anyway (the server's question shows Premium's tooltip).
+-                if !shouldBeginTranscription, LocalMessageTranscription.makesAnew(EngineMessage(message), context: context, serverAllowed: self.serverTranscriptionAllowed()) {
++                if !shouldBeginTranscription, !Self.ayuUsesAppleTranscription(context: context, peerId: message.id.peerId), LocalMessageTranscription.makesAnew(EngineMessage(message), context: context, serverAllowed: self.serverTranscriptionAllowed()) {
+                     shouldBeginTranscription = true
+                 }
+             } else {
+@@ -500,7 +506,7 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
+                 self.audioTranscriptionState = .inProgress
+                 self.requestUpdateLayout(true)
+                 
+-                if LocalMessageTranscription.isEnabled(context: context, peerId: message.id.peerId) {
++                if LocalMessageTranscription.isEnabled(context: context, peerId: message.id.peerId) && !Self.ayuUsesAppleTranscription(context: context, peerId: message.id.peerId) {
+                     // On the device with tinyasr, never the server (the user, 2026-11-24; a secret chat always): a message the device doesn't
+                     // write keeps why, which the bubble says. The job outlives this node.
+                     self.transcribeDisposable = (LocalMessageTranscription.shared.transcribe(context: context, message: EngineMessage(message))
+@@ -518,8 +524,8 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
+                             strongSelf.requestUpdateLayout(true)
+                         }
+                     })
+-                } else if context.sharedContext.immediateExperimentalUISettings.localTranscription {
+-                    let appLocale = context.sharedContext.currentPresentationData.with { $0 }.strings.baseLanguageCode
++                } else if Self.ayuUsesAppleTranscription(context: context, peerId: message.id.peerId) {
++                    let appLocale = self.arguments?.controllerInteraction.sgGetChatPredictedLang() ?? context.sharedContext.currentPresentationData.with { $0 }.strings.baseLanguageCode
+                     
+                     let signal: Signal<LocallyTranscribedAudio?, NoError> = context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: message.id))
+                     |> mapToSignal { message -> Signal<String?, NoError> in
+@@ -881,7 +887,7 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
+                         displayTranscribe = LocalMessageTranscription.isEnabled(context: arguments.context, peerId: arguments.message.id.peerId) && LocalMessageTranscription.fitsOnDevice(EngineMessage(arguments.message))
+                     } else if arguments.associatedData.isPremium || arguments.associatedData.alwaysDisplayTranscribeButton.providedByGroupBoost {
+                         displayTranscribe = true
+-                    } else if LocalMessageTranscription.isEnabled(context: arguments.context, peerId: arguments.message.id.peerId) {
++                    } else if LocalMessageTranscription.isEnabled(context: arguments.context, peerId: arguments.message.id.peerId) || Self.ayuUsesAppleTranscription(context: arguments.context, peerId: arguments.message.id.peerId) {
+                         // Transcribed on the device: offered without Premium.
+                         displayTranscribe = true
+                     } else if premiumConfiguration.audioTransciptionTrialCount > 0 {
+@@ -911,7 +917,7 @@ public final class ChatMessageInteractiveFileNode: ASDisplayNode {
+                 }
+                 
+                 let currentTime = Int32(Date().timeIntervalSince1970)
+-                if LocalMessageTranscription.isLockedByTrialCooldown(context: arguments.context, message: EngineMessage(arguments.message), hasText: transcribedText != nil, cooldownUntil: arguments.associatedData.audioTranscriptionTrial.cooldownUntilTime, now: currentTime) {
++                if !Self.ayuUsesAppleTranscription(context: arguments.context, peerId: arguments.message.id.peerId) && LocalMessageTranscription.isLockedByTrialCooldown(context: arguments.context, message: EngineMessage(arguments.message), hasText: transcribedText != nil, cooldownUntil: arguments.associatedData.audioTranscriptionTrial.cooldownUntilTime, now: currentTime) {
+                     updatedAudioTranscriptionState = .locked
+                 }
+                 

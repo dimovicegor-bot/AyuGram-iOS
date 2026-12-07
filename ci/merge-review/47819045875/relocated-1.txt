@@ -1,0 +1,334 @@
+submodules/NotificationMuteSettingsUI/Sources/NotificationMuteSettingsController.swift
+diff --git a/submodules/ChatListUI/Sources/ChatContextMenus.swift b/submodules/ChatListUI/Sources/ChatContextMenus.swift
+index 0d32e7476be..ddea2cb6752 100644
+--- a/submodules/ChatListUI/Sources/ChatContextMenus.swift
++++ b/submodules/ChatListUI/Sources/ChatContextMenus.swift
+@@ -16,6 +16,8 @@ import TelegramPresentationData
+ import TelegramStringFormatting
+ import ChatTimerScreen
+ import NotificationPeerExceptionController
++import SGSimpleSettings
++import SGStrings
+ 
+ public func archiveContextMenuItems(context: AccountContext, group: EngineChatList.Group, chatListController: ChatListMenuHost?) -> Signal<[ContextMenuItem], NoError> {
+     let presentationData = context.sharedContext.currentPresentationData.with({ $0 })
+@@ -387,7 +389,28 @@ public func chatContextMenuItems(context: AccountContext, peerId: EnginePeer.Id,
+                             }
+                         }
+                         
+-                        let archiveEnabled = !isSavedMessages && peerId != EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(777000)) && peerId == context.account.peerId
++                        if !isSavedMessages, case .chatList = source {
++                            let ayuLocale = presentationData.strings.baseLanguageCode
++                            let ayuIsHidden = AyuGramHiddenChats.shared.phraseId(for: peerId.toInt64()) != nil
++                            var ayuWasMuted = false
++                            if case .muted = notificationSettings.muteState {
++                                ayuWasMuted = true
++                            }
++                            let ayuMuted = ayuWasMuted
++                            items.append(.action(ContextMenuActionItem(text: i18n(ayuIsHidden ? "Ayu.Hidden.Unhide" : "Ayu.Hidden.Hide", ayuLocale), icon: { theme in generateTintedImage(image: UIImage(systemName: ayuIsHidden ? "eye" : "eye.slash"), color: theme.contextMenu.primaryColor) }, action: { _, f in
++                                f(.default)
++                                let present: (ViewController) -> Void = { controller in
++                                    chatListController?.present(controller, in: .window(.root))
++                                }
++                                if ayuIsHidden {
++                                    ayuGramUnhideChat(context: context, peerId: peerId, present: present)
++                                } else {
++                                    ayuGramHideChat(context: context, peerId: peerId, wasMuted: ayuMuted, present: present)
++                                }
++                            })))
++                        }
++
++                        let archiveEnabled = !isSavedMessages && peerId != EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(777000)) /* && peerId == context.account.peerId // MARK: Swiftgram */
+                         if let group = peerGroup {
+                             if archiveEnabled {
+                                 let isArchived = group == .archive
+@@ -417,8 +440,12 @@ public func chatContextMenuItems(context: AccountContext, peerId: EnginePeer.Id,
+                                     switch result {
+                                     case .done:
+                                         f(.default)
+-                                    case let .limitExceeded(count, _):
++                                    case let .limitExceeded(count, limit):
+                                         f(.default)
++                                        if case .group(.root) = location, limit > 10 {
++                                            chatListController?.present(textAlertController(context: context, title: nil, text: strings.DialogList_PinLimitError(String(limit)).string, actions: [TextAlertAction(type: .defaultAction, title: strings.Common_OK, action: {})]), in: .window(.root))
++                                            return
++                                        }
+                                         
+                                         let isPremium = limitsData.0?.isPremium ?? false
+                                         if isPremium {
+@@ -758,8 +785,10 @@ public func chatForumTopicMenuItems(context: AccountContext, peerId: EnginePeer.
+                     
+                     let presetValues: [Int32] = [
+                         1 * 60 * 60,
++                        4 * 60 * 60,
+                         8 * 60 * 60,
+                         1 * 24 * 60 * 60,
++                        2 * 24 * 60 * 60,
+                         7 * 24 * 60 * 60
+                     ]
+                     
+diff --git a/submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoScreenPerformButtonAction.swift b/submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoScreenPerformButtonAction.swift
+index d0857f9b7ec..c97e479e851 100644
+--- a/submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoScreenPerformButtonAction.swift
++++ b/submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen/Sources/PeerInfoScreenPerformButtonAction.swift
+@@ -1,3 +1,5 @@
++import SGSettingsUI
++import SGStrings
+ import Foundation
+ import UIKit
+ import Display
+@@ -108,8 +110,10 @@ extension PeerInfoScreenNode {
+                     
+                     let presetValues: [Int32] = [
+                         1 * 60 * 60,
++                        4 * 60 * 60,
+                         8 * 60 * 60,
+                         1 * 24 * 60 * 60,
++                        2 * 24 * 60 * 60,
+                         7 * 24 * 60 * 60
+                     ]
+                     
+@@ -460,6 +464,24 @@ extension PeerInfoScreenNode {
+                         self?.openChatWithMessageSearch()
+                     })))
+                 }
++                let ayuHistoryPeerId = chatPeer.id
++                items.append(.action(ContextMenuActionItem(text: i18n("Ayu.History", presentationData.strings.baseLanguageCode), icon: { theme in
++                    generateTintedImage(image: UIImage(systemName: "clock.arrow.circlepath"), color: theme.contextMenu.primaryColor)
++                }, action: { [weak self] _, f in
++                    f(.dismissWithoutContent)
++                    guard let self else {
++                        return
++                    }
++                    self.controller?.push(ayuGramChatDeletedViewer(context: self.context, peerId: ayuHistoryPeerId, title: chatPeer.compactDisplayTitle))
++                })))
++                for pluginItem in AyuGramPluginManager.shared.menuItems(location: "profile") {
++                    items.append(.action(ContextMenuActionItem(text: pluginItem.title, icon: { theme in
++                        generateTintedImage(image: UIImage(systemName: "puzzlepiece.extension"), color: theme.contextMenu.primaryColor)
++                    }, action: { _, f in
++                        f(.dismissWithoutContent)
++                        AyuGramPluginManager.shared.menuTapped(pluginItem, payload: ["peerId": String(ayuHistoryPeerId.toInt64())])
++                    })))
++                }
+                 
+                 var hasDiscussion = false
+                 if case let .channel(channel) = chatPeer {
+@@ -995,6 +1017,22 @@ extension PeerInfoScreenNode {
+                     }
+                     if canReport {
+                         items.append(strongSelf.reportContextMenuItem())
++                    // MARK: Swiftgram
++                    } else {
++                        items.append(.action(ContextMenuActionItem(text: presentationData.strings.Group_Info_AdminLog, icon: { theme in
++                            generateTintedImage(image: UIImage(bundleImageName: "Peer Info/RefProgram/IntroListEye"), color: theme.contextMenu.primaryColor)
++                        }, action: { [weak self] c, f in
++                            f(.dismissWithoutContent)
++                            self?.openRecentActions()
++                        })))
++                    }
++                    if case .group = channel.info {
++                        items.append(.action(ContextMenuActionItem(text: presentationData.strings.GroupInfo_Administrators, icon: { theme in
++                            generateTintedImage(image: UIImage(bundleImageName: "Chat List/ProxyShieldIcon"), color: theme.contextMenu.primaryColor)
++                        }, action: { [weak self] c, f in
++                            f(.dismissWithoutContent)
++                            self?.openParticipantsSection(section: .admins)
++                        })))
+                     }
+                     
+                     if canSetupAutoremoveTimeout {
+@@ -1278,7 +1316,164 @@ extension PeerInfoScreenNode {
+                         }
+                     }
+                 }
+-                
++
++                // MARK: AyuGram
++                var canExportChat = false
++                var exportPeerId = chatPeer.id
++                var exportTitle: String?
++                switch chatPeer {
++                case .user, .legacyGroup, .channel:
++                    canExportChat = true
++                default:
++                    break
++                }
++                if case .secretChat = chatPeer {
++                    canExportChat = true
++                    exportPeerId = chatPeer.id
++                    exportTitle = peer.debugDisplayTitle
++                }
++                if canExportChat {
++                    let exportItem: ContextMenuItem = .action(ContextMenuActionItem(text: i18n("Ayu.ExportChat", presentationData.strings.baseLanguageCode), icon: { theme in
++                        generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Share"), color: theme.contextMenu.primaryColor)
++                    }, action: { [weak self] _, f in
++                        f(.dismissWithoutContent)
++                        guard let self else {
++                            return
++                        }
++                        ayuGramExportChat(context: self.context, peerId: exportPeerId, title: exportTitle, present: { [weak self] controller in
++                            self?.controller?.present(controller, in: .window(.root))
++                        })
++                    }))
++                    // Above the leave / delete items, which follow the first separator.
++                    if let separatorIndex = items.firstIndex(where: { item in
++                        if case .separator = item {
++                            return true
++                        } else {
++                            return false
++                        }
++                    }) {
++                        items.insert(exportItem, at: separatorIndex)
++                    } else {
++                        items.append(exportItem)
++                    }
++                }
++                var floatIsGroup = false
++                var canFloat = true
++                switch chatPeer {
++                case let .channel(channel):
++                    if case .broadcast = channel.info {
++                        floatIsGroup = false
++                    } else {
++                        floatIsGroup = true
++                    }
++                case .legacyGroup:
++                    floatIsGroup = true
++                case .secretChat:
++                    canFloat = false
++                default:
++                    break
++                }
++                if canFloat {
++                    let floatPeer = chatPeer
++                    let floatTitle = peer.debugDisplayTitle
++                    let floatItem: ContextMenuItem = .action(ContextMenuActionItem(text: i18n("Ayu.FloatChat", presentationData.strings.baseLanguageCode), icon: { theme in
++                        generateTintedImage(image: UIImage(systemName: "rectangle.on.rectangle"), color: theme.contextMenu.primaryColor)
++                    }, action: { [weak self] _, f in
++                        f(.dismissWithoutContent)
++                        guard let self else {
++                            return
++                        }
++                        let context = self.context
++                        let navigationController = self.controller?.navigationController as? NavigationController
++                        ayuGramOpenFloatingChat(context: context, peerId: floatPeer.id, title: floatTitle, isGroup: floatIsGroup, openChat: { [weak navigationController] in
++                            guard let navigationController else {
++                                return
++                            }
++                            context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: context, chatLocation: .peer(floatPeer), keepStack: .default))
++                        })
++                    }))
++                    let floatProfilePeer = peer
++                    let floatProfileItem: ContextMenuItem = .action(ContextMenuActionItem(text: i18n("Ayu.FloatProfile", presentationData.strings.baseLanguageCode), icon: { theme in
++                        generateTintedImage(image: UIImage(systemName: "person.crop.square.on.square.angled"), color: theme.contextMenu.primaryColor)
++                    }, action: { [weak self] _, f in
++                        f(.dismissWithoutContent)
++                        guard let self else {
++                            return
++                        }
++                        let context = self.context
++                        let navigationController = self.controller?.navigationController as? NavigationController
++                        ayuGramOpenFloatingProfile(context: context, peer: floatProfilePeer, openFull: { [weak navigationController] in
++                            guard let navigationController, let controller = context.sharedContext.makePeerInfoController(context: context, updatedPresentationData: nil, peer: floatProfilePeer, mode: .generic, avatarInitiallyExpanded: false, fromChat: false, requestsContext: nil) else {
++                                return
++                            }
++                            navigationController.pushViewController(controller)
++                        })
++                    }))
++                    if let separatorIndex = items.firstIndex(where: { item in
++                        if case .separator = item {
++                            return true
++                        } else {
++                            return false
++                        }
++                    }) {
++                        items.insert(floatItem, at: separatorIndex)
++                        items.insert(floatProfileItem, at: separatorIndex + 1)
++                    } else {
++                        items.append(floatItem)
++                        items.append(floatProfileItem)
++                    }
++                }
++                if case let .user(peekUser) = chatPeer, peekUser.botInfo == nil, peekUser.id != strongSelf.context.account.peerId {
++                    let peekPeerId = peekUser.id
++                    let peekItem: ContextMenuItem = .action(ContextMenuActionItem(text: i18n("Ayu.PeekOnline", presentationData.strings.baseLanguageCode), icon: { theme in
++                        generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Eye"), color: theme.contextMenu.primaryColor)
++                    }, action: { [weak self] _, f in
++                        f(.dismissWithoutContent)
++                        guard let self else {
++                            return
++                        }
++                        let context = self.context
++                        let _ = (context.sharedContext.activeAccountContexts
++                        |> take(1)
++                        |> mapToSignal { _, accounts, _ -> Signal<AyuPeekOnlineResult, NoError> in
++                            let bridges = accounts.map { $0.1.engine }.filter { $0.account.id != context.account.id }
++                            return context.engine.peers.ayuPeekOnline(peerId: peekPeerId, bridges: bridges)
++                        }
++                        |> deliverOnMainQueue).startStandalone(next: { [weak self] result in
++                            guard let self else {
++                                return
++                            }
++                            let locale = self.presentationData.strings.baseLanguageCode
++                            let text: String
++                            switch result {
++                            case let .peeked(bridge):
++                                if let bridge, !bridge.isEmpty {
++                                    text = i18n("Ayu.PeekOnlineVia", locale, bridge)
++                                } else {
++                                    text = i18n("Ayu.PeekOnlineDone", locale)
++                                }
++                            case .alreadyVisible:
++                                text = i18n("Ayu.PeekOnlineVisible", locale)
++                            case .hidden:
++                                text = i18n("Ayu.PeekOnlineHidden", locale)
++                            }
++                            self.controller?.present(UndoOverlayController(presentationData: self.presentationData, content: .info(title: nil, text: text, timeout: nil, customUndoText: nil), elevatedLayout: false, animateInAsReplacement: false, action: { _ in return false }), in: .current)
++                        })
++                    }))
++                    if let separatorIndex = items.firstIndex(where: { item in
++                        if case .separator = item {
++                            return true
++                        } else {
++                            return false
++                        }
++                    }) {
++                        items.insert(peekItem, at: separatorIndex)
++                    } else {
++                        items.append(peekItem)
++                    }
++                }
++                //
++
+                 return .single(items)
+             }
+             
+diff --git a/submodules/TelegramUI/Components/PeerInfo/ProfileModel/Sources/ProfileMenus.swift b/submodules/TelegramUI/Components/PeerInfo/ProfileModel/Sources/ProfileMenus.swift
+index a45403477ec..1976a0dacbe 100644
+--- a/submodules/TelegramUI/Components/PeerInfo/ProfileModel/Sources/ProfileMenus.swift
++++ b/submodules/TelegramUI/Components/PeerInfo/ProfileModel/Sources/ProfileMenus.swift
+@@ -224,8 +224,8 @@ public func profileMuteButton(_ state: ProfileNotificationState) -> ProfileMuteB
+     return .menu(profileMuteMenu(state))
+ }
+ 
+-/// One hour, eight hours, a day, a week.
+-let profileMuteIntervals: [Int32] = [3600, 28800, 86400, 604800]
++/// One, four and eight hours, one and two days, a week.
++let profileMuteIntervals: [Int32] = [3600, 14400, 28800, 86400, 172800, 604800]
+ 
+ func profileMuteMenu(_ state: ProfileNotificationState) -> [ProfileMenuEntry] {
+     var muteFor: [ProfileMenuEntry] = [entry(.back, nil), .separator]
+diff --git a/submodules/TelegramUI/Components/PeerInfo/ProfileModel/Tests/ProfileMenusTests.swift b/submodules/TelegramUI/Components/PeerInfo/ProfileModel/Tests/ProfileMenusTests.swift
+index 7c609747e38..bcfeadf1b5e 100644
+--- a/submodules/TelegramUI/Components/PeerInfo/ProfileModel/Tests/ProfileMenusTests.swift
++++ b/submodules/TelegramUI/Components/PeerInfo/ProfileModel/Tests/ProfileMenusTests.swift
+@@ -46,8 +46,10 @@ final class ProfileMenusTests: XCTestCase {
+             self.item(.back, nil),
+             .separator,
+             self.item(.muteForInterval(3600), .muteFor(seconds: 3600)),
++            self.item(.muteForInterval(14400), .muteFor(seconds: 14400)),
+             self.item(.muteForInterval(28800), .muteFor(seconds: 28800)),
+             self.item(.muteForInterval(86400), .muteFor(seconds: 86400)),
++            self.item(.muteForInterval(172800), .muteFor(seconds: 172800)),
+             self.item(.muteForInterval(604800), .muteFor(seconds: 604800)),
+             self.item(.muteForCustom, .openCustomMute)
+         ])
