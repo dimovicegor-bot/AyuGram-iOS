@@ -1,0 +1,27 @@
+submodules/TranslateUI/Sources/Translate.swift
+diff --git a/submodules/TranslateUI/Sources/Translate.swift b/submodules/TranslateUI/Sources/Translate.swift
+index 604d887457b..2e1bc3d9fb9 100644
+--- a/submodules/TranslateUI/Sources/Translate.swift
++++ b/submodules/TranslateUI/Sources/Translate.swift
+@@ -186,7 +186,11 @@ public func canTranslateChats(context: AccountContext) -> Bool {
+     default:
+         break
+     }
++    #if !targetEnvironment(macCatalyst)
++    return true // Preserve the fork's iOS translation availability.
++    #else
+     return chatTranslationAvailable
++    #endif
+ }
+ 
+ public func canTranslateText(context: AccountContext, text: String, showTranslate: Bool, showTranslateIfTopical: Bool = false, ignoredLanguages: [String]?) -> (canTranslate: Bool, language: String?) {
+@@ -216,6 +220,9 @@ public func canTranslateText(context: AccountContext, text: String, showTranslat
+                 
+         let dontTranslateLanguages = effectiveIgnoredTranslationLanguages(context: context, ignoredLanguages: ignoredLanguages)
+         
++        #if !targetEnvironment(macCatalyst)
++        translateButtonAvailable = true
++        #endif
+         return translationAvailability(text: text, showTranslate: showTranslate, showTranslateIfTopical: showTranslateIfTopical, translateButtonAvailable: translateButtonAvailable, dontTranslateLanguages: dontTranslateLanguages)
+     } else {
+         return (false, nil)

@@ -1,0 +1,629 @@
+submodules/TelegramUI/Sources/AppDelegate.swift
+diff --git a/submodules/TelegramUI/Sources/AppDelegate.swift b/submodules/TelegramUI/Sources/AppDelegate.swift
+index 6444271d57e..f401801ce82 100644
+--- a/submodules/TelegramUI/Sources/AppDelegate.swift
++++ b/submodules/TelegramUI/Sources/AppDelegate.swift
+@@ -1,3 +1,20 @@
++// MARK: Swiftgram
++import ChatListUI
++import BrowserUI
++import StoreKit
++import SGIAP
++import SGAPI
++import SGDeviceToken
++import SGAPIToken
++
++import SGActionRequestHandlerSanitizer
++import SGGHSettings
++import SGAPIWebSettings
++import SGLogging
++import SGAppGroupIdentifier
++import SGStrings
++import SGSimpleSettings
++import SGSettingsUI
+ import UIKit
+ import SwiftSignalKit
+ import Display
+@@ -46,6 +63,7 @@ import ContextMenuScreen
+ import MetalEngine
+ import RecaptchaEnterprise
+ import NavigationBarNode
++import LegacyNavigationBarNode
+ import NavigationBarComponent
+ import NavigationExpansionTransition
+ import ContextUI
+@@ -305,10 +323,13 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
+         }
+         
+         let baseAppBundleId = Bundle.main.bundleIdentifier!
+-        let appGroupName = "group.\(baseAppBundleId)"
++        let appGroupName = sgResolvedAppGroupIdentifier(base: baseAppBundleId)
+ 
+         let configuration = URLSessionConfiguration.background(withIdentifier: identifier)
+-        configuration.sharedContainerIdentifier = appGroupName
++        // Without the app group entitlement (sideloaded installs) the shared container does not exist.
++        if FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupName) != nil {
++            configuration.sharedContainerIdentifier = appGroupName
++        }
+         configuration.isDiscretionary = false
+         let session = URLSession(configuration: configuration, delegate: self, delegateQueue: .main)
+         self.urlSessions.append(session)
+@@ -338,8 +359,13 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
+     private let regularDeviceToken = Promise<Data?>(nil)
+     
+     private var recaptchaClientsBySiteKey: [String: Promise<RecaptchaClient>] = [:]
++    
++    private var ayuLegacyLaunchMarked = false
++    private var ayuLegacyCrashGuardToastShown = false
+         
+     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
++        AyuLegacyUILaunch.prime(countsAsUserLaunch: application.applicationState != .background)
++        AyuGramFrameRateCap.install()
+         precondition(!testIsLaunched)
+         testIsLaunched = true
+         CrashReportCollector.shared.start()
+@@ -364,6 +390,13 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
+         defaultNavigationExpansionRenderer = { source, destination, operation in
+             return NavigationExpansionRendererImpl.make(source: source, destination: destination, operation: operation)
+         }
++        if AyuLegacyUI.isEnabled {
++            defaultNavigationBarImpl = { presentationData in
++                return LegacyNavigationBarNode(presentationData: presentationData)
++            }
++            defaultNavigationBarTransitionRenderer = nil
++            defaultNavigationExpansionRenderer = nil
++        }
+         makeContextControllerImpl = { context, presentationData, configuration, recognizer, gesture, workaroundUseLegacyImplementation, disableScreenshots, hideReactionPanelTail in
+             return ContextControllerImpl(
+                 context: context,
+@@ -441,7 +474,13 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
+         }
+         self.window = window
+         self.nativeWindow = window
++        // MARK: Swiftgram
++        if sgHardReset(present: self.mainWindow?.presentNative, beforePresent: { self.window?.makeKeyAndVisible() }) {
++            return true
++        }
++        //
+         
++        AyuGramRenderGate.install()
+         hostView.containerView.layer.addSublayer(MetalEngine.shared.rootLayer)
+         // On the first start after an update, compile the pipelines that would otherwise stall their first use.
+         if MetalEngine.shared.pipelineCache.isFresh {
+@@ -560,11 +599,11 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
+         let appVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "unknown"
+         
+         let baseAppBundleId = Bundle.main.bundleIdentifier!
+-        let appGroupName = "group.\(baseAppBundleId)"
++        let appGroupName = sgResolvedAppGroupIdentifier(base: baseAppBundleId)
+         try! PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: appGroupName, processRole: .mainApp, biometricKeychainService: walletBiometricKeychainService), privateAccessGroup: {
+             BuildConfig.keychainAccessGroup(baseAppBundleId: baseAppBundleId)
+         })
+-        let maybeAppGroupUrl = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupName)
++        let maybeAppGroupUrl = sgAppGroupContainerURL(appGroupName)
+         
+         let buildConfig = BuildConfig(baseAppBundleId: baseAppBundleId)
+         self.buildConfig = buildConfig
+@@ -718,7 +757,8 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
+             rootPath = rootPathForBasePath(appGroupUrl.path)
+         }
+         if !isUITest {
+-            performAppGroupUpgrades(appGroupPath: appGroupUrl.path, rootPath: rootPath)
++        performAppGroupUpgrades(appGroupPath: appGroupUrl.path, rootPath: rootPath)
++        AyuGramSessionLog.log("launch bundle=\(baseAppBundleId) storage=\(FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupName) != nil ? "group" : "fallback") metadata=\(FileManager.default.fileExists(atPath: rootPath + "/accounts-metadata")) key=\(FileManager.default.fileExists(atPath: rootPath + "/.tempkey"))")
+         }
+         
+         let deviceSpecificEncryptionParameters = BuildConfig.deviceSpecificEncryptionParameters(rootPath, baseAppBundleId: baseAppBundleId)
+@@ -1013,22 +1053,66 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
+                 icons.append(PresentationAppIcon(name: "PremiumTurbo", imageName: "PremiumTurbo", isPremium: true))
+                 icons.append(PresentationAppIcon(name: "PremiumBlack", imageName: "PremiumBlack", isPremium: true))
+                 
++                
++                // MARK: Swiftgram
++                icons = [
++                    PresentationAppIcon(name: "AyuClassic", imageName: "AyuClassic", isDefault: true),
++                    PresentationAppIcon(name: "AyuPurple", imageName: "AyuPurple"),
++                    PresentationAppIcon(name: "AyuRed", imageName: "AyuRed"),
++                    // Official Telegram icons
++                    PresentationAppIcon(name: "BlueIcon", imageName: "BlueIcon"),
++                    PresentationAppIcon(name: "New2", imageName: "New2"),
++                    PresentationAppIcon(name: "New1", imageName: "New1"),
++                    PresentationAppIcon(name: "BlackIcon", imageName: "BlackIcon"),
++                    PresentationAppIcon(name: "BlueClassicIcon", imageName: "BlueClassicIcon"),
++                    PresentationAppIcon(name: "BlackClassicIcon", imageName: "BlackClassicIcon"),
++                    PresentationAppIcon(name: "BlueFilledIcon", imageName: "BlueFilledIcon"),
++                    PresentationAppIcon(name: "BlackFilledIcon", imageName: "BlackFilledIcon"),
++                    PresentationAppIcon(name: "WhiteFilledIcon", imageName: "WhiteFilledIcon"),
++                    PresentationAppIcon(name: "Premium", imageName: "Premium"),
++                    PresentationAppIcon(name: "PremiumTurbo", imageName: "PremiumTurbo"),
++                    PresentationAppIcon(name: "PremiumBlack", imageName: "PremiumBlack"),
++                    PresentationAppIcon(name: "SGDefault", imageName: "SGDefault"),
++                    PresentationAppIcon(name: "SGBlack", imageName: "SGBlack"),
++                    PresentationAppIcon(name: "SGLegacy", imageName: "SGLegacy"),
++                    PresentationAppIcon(name: "SGInverted", imageName: "SGInverted"),
++                    PresentationAppIcon(name: "SGWhite", imageName: "SGWhite"),
++                    PresentationAppIcon(name: "SGNight", imageName: "SGNight"),
++                    PresentationAppIcon(name: "SGSky", imageName: "SGSky"),
++                    PresentationAppIcon(name: "SGTitanium", imageName: "SGTitanium"),
++                    PresentationAppIcon(name: "SGPro", imageName: "SGPro"),
++                    PresentationAppIcon(name: "SGDay", imageName: "SGDay"),
++                    PresentationAppIcon(name: "SGGold", imageName: "SGGold"),
++                    PresentationAppIcon(name: "SGDucky", imageName: "SGDucky"),
++                    PresentationAppIcon(name: "SGNeon", imageName: "SGNeon"),
++                    PresentationAppIcon(name: "SGNeonBlue", imageName: "SGNeonBlue"),
++                    PresentationAppIcon(name: "SGGlass", imageName: "SGGlass"),
++                    PresentationAppIcon(name: "SGSparkling", imageName: "SGSparkling"),
++                    PresentationAppIcon(name: "SGBeta", imageName: "SGBeta"),
++                ]
++                // AyuGram: every bundled icon is available without Telegram Premium or Swiftgram Pro.
++                
+                 return icons
+             } else {
+                 return []
+             }
+         }, getAlternateIconName: {
+             if #available(iOS 10.3, *) {
+-                return application.alternateIconName
++                return AyuGramIconSettings.selectedName ?? application.alternateIconName
+             } else {
+                 return nil
+             }
+         }, requestSetAlternateIconName: { name, completion in
++            AyuGramIconSettings.select(name)
++            NotificationCenter.default.post(name: Notification.Name("AyuGram.AppIcon.didChange"), object: nil)
++            guard application.supportsAlternateIcons else { completion(false); return }
+             application.setAlternateIconName(name, completionHandler: { error in
+                 if let error = error {
+                    Logger.shared.log("App \(self.episodeId)", "failed to set alternate icon with error \(error.localizedDescription)")
+                 }
+-                completion(error == nil)
++                DispatchQueue.main.async {
++                    completion(error == nil)
++                }
+             })
+         }, forceOrientation: { orientation in
+             let value = orientation.rawValue
+@@ -1411,7 +1495,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
+             |> deliverOnMainQueue
+             |> map { accountAndSettings -> AuthorizedApplicationContext? in
+                 return accountAndSettings.flatMap { context, callListSettings in
+-                    return AuthorizedApplicationContext(sharedApplicationContext: sharedApplicationContext, mainWindow: self.mainWindow, context: context as! AccountContextImpl, accountManager: sharedApplicationContext.sharedContext.accountManager, showCallsTab: callListSettings.showTab, reinitializedNotificationSettings: {
++                    return AuthorizedApplicationContext(sharedApplicationContext: sharedApplicationContext, mainWindow: self.mainWindow, context: context as! AccountContextImpl, accountManager: sharedApplicationContext.sharedContext.accountManager, showContactsTab: callListSettings.showContactsTab, showCallsTab: callListSettings.showTab, reinitializedNotificationSettings: {
+                         let _ = (self.context.get()
+                         |> take(1)
+                         |> deliverOnMainQueue).start(next: { context in
+@@ -1488,6 +1572,8 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
+             var network: Network?
+             if let context = context {
+                 network = context.context.account.network
++                // MARK: Swiftgram
++                sgDBResetIfNeeded(databasePath: context.context.sharedContext.accountManager.basePath + "/db", present: self.mainWindow?.presentNative)
+             }
+             
+             Logger.shared.log("App \(self.episodeId)", "received context \(String(describing: context)) account \(String(describing: context?.context.account.id)) network \(String(describing: network))")
+@@ -1512,9 +1598,29 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
+                         print("Application: context took \(readyTime) to become ready")
+                     }
+                     print("Launch to ready took \((CFAbsoluteTimeGetCurrent() - launchStartTime) * 1000.0) ms")
++                    // AyuGram: offer a newer build once the interface is up.
++                    ayuGramPresentUpdateIfNeeded(context: context.context)
++                    ayuGramOpenWebSearch = { context, query in
++                        guard let navigationController = context.sharedContext.mainWindow?.viewController as? NavigationController else {
++                            return
++                        }
++                        guard let url = AyuGramSearchEngine.current.url(query: query) else {
++                            return
++                        }
++                        navigationController.view.endEditing(true)
++                        navigationController.pushViewController(BrowserScreen(context: context, subject: .webPage(url: url)))
++                    }
++                    ayuGramOpenAssistant = { context in
++                        guard let navigationController = context.sharedContext.mainWindow?.viewController as? NavigationController else {
++                            return
++                        }
++                        navigationController.pushViewController(ayuGramAssistantController(context: context))
++                    }
++                    ayuGramArmTamperWatchdog()
+ 
+                     self.mainWindow.debugAction = nil
+                     self.mainWindow.viewController = context.rootController
++                    ayuGramFloatingMove(to: context.rootController)
+                     
+                     #if DEBUG
+                     if firstTime {
+@@ -1541,6 +1647,21 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
+                     self.registerForNotifications(context: context.context, authorize: authorizeNotifications)
+                     
+                     self.resetIntentsIfNeeded(context: context.context)
++                    
++                    // MARK: Swiftgram
++                    updateSGWebSettingsInteractivelly(context: context.context)
++                    updateSGGHSettingsInteractivelly(context: context.context)
++                    let _ = (context.context.sharedContext.presentationData.start(next: { presentationData in
++                        SGLocalizationManager.shared.downloadLocale(presentationData.strings.baseLanguageCode)
++                    }))
++                    if #available(iOS 13.0, *) {
++                        let _ = Task {
++                            let primaryContext = await self.getPrimaryContext(anyContext: context.context)
++                            SGLogger.shared.log("SGIAP", "Verifying Status \(primaryContext.sharedContext.immediateSGStatus.status) for: \(primaryContext.account.peerId.id._internalGetInt64Value())")
++                            let _ = await self.fetchSGStatus(primaryContext: primaryContext)
++                        }
++                    }
++                    
+                     self.crashReportPromptDisposable.set(setupCrashReportPrompt(context: context.context, isInternalBuild: buildConfig.isInternalBuild, navigationController: context.rootController, present: { [weak appDelegate = self, weak applicationContext = context] controller in
+                         guard let appDelegate, let applicationContext, appDelegate.contextValue === applicationContext else { return }
+                         appDelegate.mainWindow.present(controller, on: .root)
+@@ -1618,6 +1739,12 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
+                 authContextReadyDisposable.set(nil)
+             }
+         }))
++        
++        
++        // MARK: Swiftgram
++        if #available(iOS 13.0, *) {
++            self.setupIAP()
++        }
+ 
+ 
+         let logoutDataSignal: Signal<(AccountManager, Set<PeerId>), NoError> = self.sharedContextPromise.get()
+@@ -1703,7 +1830,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
+         
+         if let url = launchOptions?[.url] {
+             if let url = url as? URL, url.scheme == "tg" || url.scheme == "ton" || url.scheme == buildConfig.appSpecificUrlScheme || WalletContext.isTonConnectUrl(url.absoluteString) {
+-                self.openUrlWhenReady(url: url, external: true)
++                self.openUrlWhenReady(url: sgActionRequestHandlerSanitizer(url), external: true)
+             } else if let urlString = url as? String, urlString.lowercased().hasPrefix("tg:") || urlString.lowercased().hasPrefix("ton:") || urlString.lowercased().hasPrefix("\(buildConfig.appSpecificUrlScheme):") || WalletContext.isTonConnectUrl(urlString), let url = URL(string: urlString) {
+                 self.openUrlWhenReady(url: url, external: true)
+             }
+@@ -1885,6 +2012,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
+     }
+ 
+     func attach(scene: UIWindowScene, connectionOptions: UIScene.ConnectionOptions) {
++        AyuLegacyUILaunch.countUserLaunch()
+         self.statusBarHost?.scene = scene
+         self.window?.windowScene = scene
+ 
+@@ -2229,6 +2357,10 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
+     }
+     
+     func runForegroundTasks() {
++        
++        
++        var sgTasksLaunched: Bool = false
++        
+         let _ = (self.sharedContextPromise.get()
+         |> take(1)
+         |> deliverOnMainQueue).start(next: { sharedApplicationContext in
+@@ -2236,6 +2368,12 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
+              |> take(1)
+              |> deliverOnMainQueue).start(next: { activeAccounts in
+                 for (_, context, _) in activeAccounts.accounts {
++                    // MARK: Swiftgram
++                    if !sgTasksLaunched {
++                        updateSGWebSettingsInteractivelly(context: context)
++                        updateSGGHSettingsInteractivelly(context: context)
++                        sgTasksLaunched = true
++                    }
+                     (context.downloadedMediaStoreManager as? DownloadedMediaStoreManagerImpl)?.runTasks()
+                 }
+             })
+@@ -2255,6 +2393,26 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
+         
+         SharedDisplayLinkDriver.shared.updateForegroundState(self.isActiveValue)
+         
++        if AyuLegacyUI.isEnabled && !self.ayuLegacyLaunchMarked {
++            self.ayuLegacyLaunchMarked = true
++            DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) {
++                AyuLegacyUILaunch.markLaunchSucceeded()
++            }
++        }
++        
++        if AyuLegacyUILaunch.wasDisabledByCrashGuard && !self.ayuLegacyCrashGuardToastShown {
++            self.ayuLegacyCrashGuardToastShown = true
++            let _ = (self.authorizedContext()
++            |> take(1)
++            |> deliverOnMainQueue).start(next: { context in
++                Queue.mainQueue().after(1.0, {
++                    let presentationData = context.context.sharedContext.currentPresentationData.with { $0 }
++                    let text = "Ayu.LegacyUICrashGuard".i18n(presentationData.strings.baseLanguageCode)
++                    context.context.sharedContext.presentGlobalController(UndoOverlayController(presentationData: presentationData, content: .info(title: nil, text: text, timeout: nil, customUndoText: nil), action: { _ in return false }), nil)
++                })
++            })
++        }
++        
+         func cancelWindowPanGestures(view: UIView) {
+             if let gestureRecognizers = view.gestureRecognizers {
+                 for recognizer in gestureRecognizers {
+@@ -2274,6 +2432,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
+     
+     func applicationWillTerminate(_ application: UIApplication) {
+         Logger.shared.log("App \(self.episodeId)", "terminating")
++        AyuGramBackgroundNotifier.current?.notifyTerminated()
+     }
+     
+     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+@@ -2836,6 +2995,59 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
+             }
+         }
+         |> deliverOnMainQueue).start(next: { sharedContext, context, authContext in
++            // AyuGram: Bark notifications open the app with this scheme; ayugram://chat?user=ID
++            // (or chat=ID, channel=ID) also opens that chat.
++            if url.scheme?.lowercased() == "ayugram" {
++                if url.host != "chat", let context {
++                    if ayuGramHandleDeepLink(context: context.context, url: url, navigationController: context.rootController) {
++                        return
++                    }
++                }
++                if url.host == "chat", let context, let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems {
++                    var peerId: PeerId?
++                    var messageNumber: Int32?
++                    var accountTag: String?
++                    for item in items {
++                        if item.name == "msg", let value = item.value.flatMap({ Int32($0) }), value > 0 {
++                            messageNumber = value
++                            continue
++                        }
++                        if item.name == "acct", let value = item.value, !value.isEmpty {
++                            accountTag = value
++                            continue
++                        }
++                        guard let value = item.value.flatMap({ Int64($0) }) else {
++                            continue
++                        }
++                        switch item.name {
++                        case "user":
++                            peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(value))
++                        case "chat":
++                            peerId = PeerId(namespace: Namespaces.Peer.CloudGroup, id: PeerId.Id._internalFromInt64Value(value))
++                        case "channel":
++                            peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: PeerId.Id._internalFromInt64Value(value))
++                        default:
++                            break
++                        }
++                    }
++                    if let peerId {
++                        let messageId = messageNumber.flatMap { MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: $0) }
++                        let sharedContext = context.context.sharedContext
++                        let currentAccountId = context.context.account.id
++                        let _ = (sharedContext.activeAccountContexts
++                        |> take(1)
++                        |> deliverOnMainQueue).start(next: { _, accounts, _ in
++                            var accountId = currentAccountId
++                            if let accountTag, let match = accounts.first(where: { ayuGramPushAccountTag($0.1.account.peerId) == accountTag }) {
++                                accountId = match.0
++                            }
++                            sharedContext.navigateToChat(accountId: accountId, peerId: peerId, messageId: messageId)
++                        })
++                    }
++                }
++                return
++            }
++            let url = sgActionRequestHandlerSanitizer(url)
+             if let authContext = authContext, let confirmationCode = parseConfirmationCodeUrl(sharedContext: sharedContext, url: url) {
+                 authContext.rootController.applyConfirmationCode(confirmationCode)
+             } else if let context = context {
+@@ -3293,7 +3505,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
+                 } else {
+                     if let (peerId, threadId) = peerIdFromNotification(response.notification) {
+                         var messageId: MessageId? = nil
+-                        if response.notification.request.content.categoryIdentifier == "c" || response.notification.request.content.categoryIdentifier == "t" {
++                        if response.notification.request.content.categoryIdentifier == "c" || response.notification.request.content.categoryIdentifier == "ayu-c" || response.notification.request.content.categoryIdentifier == "t" {
+                             messageId = messageIdFromNotification(peerId: peerId, notification: response.notification)
+                         }
+                         let storyId = storyIdFromNotification(peerId: peerId, notification: response.notification)
+@@ -3301,6 +3513,12 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
+                     }
+                 }
+                 completionHandler()
++            } else if response.actionIdentifier == AyuGramBackgroundNotifier.pictureActionIdentifier {
++                if let notifier = AyuGramBackgroundNotifier.current {
++                    notifier.loadPicture(notification: response.notification, completion: completionHandler)
++                } else {
++                    completionHandler()
++                }
+             } else if response.actionIdentifier == "reply", let (peerId, threadId) = peerIdFromNotification(response.notification), let accountId = accountId {
+                 guard let response = response as? UNTextInputNotificationResponse, !response.userText.isEmpty else {
+                     completionHandler()
+@@ -3411,6 +3629,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
+                         if result {
+                             Queue.mainQueue().async {
+                                 let reply = UNTextInputNotificationAction(identifier: "reply", title: replyString, options: [], textInputButtonTitle: replyString, textInputPlaceholder: messagePlaceholderString)
++                                let ayuPicture = UNNotificationAction(identifier: AyuGramBackgroundNotifier.pictureActionIdentifier, title: AyuGramBackgroundNotifier.pictureActionTitle, options: [])
+                                                                     
+                                 let unknownMessageCategory: UNNotificationCategory
+                                 let repliableMessageCategory: UNNotificationCategory
+@@ -3453,7 +3672,10 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
+                                     groupRepliableMediaMessageCategory,
+                                     storyCategory,
+                                     storyReactionCategory,
+-                                    callUnlockVideoCategory
++                                    callUnlockVideoCategory,
++                                    UNNotificationCategory(identifier: "ayu-r", actions: [reply, ayuPicture], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: hiddenContentString, options: carPlayOptions),
++                                    UNNotificationCategory(identifier: "ayu-gr", actions: [reply, ayuPicture], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: hiddenContentString, options: carPlayOptions),
++                                    UNNotificationCategory(identifier: "ayu-c", actions: [ayuPicture], intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: hiddenContentString, options: options)
+                                 ])
+                                 
+                                 Logger.shared.log("App \(self.episodeId)", "register for notifications: invoke registerForRemoteNotifications")
+@@ -3778,6 +4000,182 @@ final class UpdateSettings: Codable, Equatable {
+     }
+ }
+ 
++// MARK: Swiftgram
++@available(iOS 13.0, *)
++extension AppDelegate {
++
++    func setupIAP() {
++        NotificationCenter.default.addObserver(forName: .SGIAPHelperPurchaseNotification, object: nil, queue: nil) { [weak self] notification in
++            SGLogger.shared.log("SGIAP", "Got SGIAPHelperPurchaseNotification")
++            guard let strongSelf = self else { return }
++            if let transactions = notification.object as? [SKPaymentTransaction] {
++                let _ = (strongSelf.context.get()
++                |> take(1)
++                |> deliverOnMainQueue).start(next: { [weak strongSelf] context in
++                    guard let veryStrongSelf = strongSelf else {
++                        SGLogger.shared.log("SGIAP", "Finishing transactions \(transactions.map({ $0.transactionIdentifier ?? "nil" }).joined(separator: ", "))")
++                        let defaultPaymentQueue = SKPaymentQueue.default()
++                        for transaction in transactions {
++                            defaultPaymentQueue.finishTransaction(transaction)
++                        }
++                        return
++                    }
++                    guard let context = context else {
++                        SGLogger.shared.log("SGIAP", "Empty app context (how?)")
++                        
++                        SGLogger.shared.log("SGIAP", "Finishing transactions \(transactions.map({ $0.transactionIdentifier ?? "nil" }).joined(separator: ", "))")
++                        let defaultPaymentQueue = SKPaymentQueue.default()
++                        for transaction in transactions {
++                            defaultPaymentQueue.finishTransaction(transaction)
++                        }
++                        return
++                    }
++                    SGLogger.shared.log("SGIAP", "Got context for SGIAPHelperPurchaseNotification")
++                    let _ = Task {
++                        await veryStrongSelf.sendReceiptForVerification(primaryContext: context.context)
++                        await veryStrongSelf.fetchSGStatus(primaryContext: context.context)
++                        
++                        SGLogger.shared.log("SGIAP", "Finishing transactions \(transactions.map({ $0.transactionIdentifier ?? "nil" }).joined(separator: ", "))")
++                        let defaultPaymentQueue = SKPaymentQueue.default()
++                        for transaction in transactions {
++                            defaultPaymentQueue.finishTransaction(transaction)
++                        }
++                    }
++                })
++            } else {
++                SGLogger.shared.log("SGIAP", "Wrong object in SGIAPHelperPurchaseNotification")
++                #if DEBUG
++                preconditionFailure("Wrong object in SGIAPHelperPurchaseNotification")
++                #endif
++            }
++        }
++    }
++    
++    func getPrimaryContext(anyContext context: AccountContext, fallbackToCurrent: Bool = false) async -> AccountContext {
++        var primaryUserId: Int64 = Int64(SGSimpleSettings.shared.primaryUserId) ?? 0
++        if primaryUserId == 0 {
++            primaryUserId = context.account.peerId.id._internalGetInt64Value()
++        }
++
++        var primaryContext = try? await getContextForUserId(context: context, userId: primaryUserId).awaitable()
++        if let primaryContext = primaryContext {
++            SGLogger.shared.log("SGIAP", "Got primary context for user id: \(primaryContext.account.peerId.id._internalGetInt64Value())")
++            return primaryContext
++        } else {
++            primaryContext = context
++            let newPrimaryUserId = context.account.peerId.id._internalGetInt64Value()
++            SGLogger.shared.log("SGIAP", "Primary context for user id \(primaryUserId) is nil! Falling back to current context with user id: \(newPrimaryUserId)")
++            return context
++        }
++    }
++    
++    func sendReceiptForVerification(primaryContext: AccountContext) async {
++        guard let receiptData = getPurchaceReceiptData() else {
++            return
++        }
++        
++        let encodedReceiptData = receiptData.base64EncodedData(options: [])
++
++        var deviceToken: String?
++        var apiToken: String?
++        do {
++            async let deviceTokenTask = getDeviceToken().awaitable()
++            async let apiTokenTask = getSGApiToken(context: primaryContext).awaitable()
++            
++            (deviceToken, apiToken) = try await (deviceTokenTask, apiTokenTask)
++        } catch {
++            SGLogger.shared.log("SGIAP", "Error getting device token or API token: \(error)")
++            return
++        }
++
++        if let deviceToken, let apiToken {
++            do {
++                let _ = try await postSGReceipt(token: apiToken,
++                                                deviceToken: deviceToken,
++                                                encodedReceiptData: encodedReceiptData).awaitable()
++            } catch let error as SignalCompleted {
++                let _ = error
++            } catch {
++                SGLogger.shared.log("SGIAP", "Error: \(error)")
++            }
++        }
++    }
++    
++    func fetchSGStatus(primaryContext: AccountContext) async {
++        // TODO(swiftgram): Stuck on getting shouldKeepConnection
++        // Perhaps, we can drop on some timeout?
++//        let currentShouldKeepConnection = await (primaryContext.account.network.shouldKeepConnection.get() |> take(1) |> deliverOnMainQueue).awaitable()
++        guard !primaryContext.account.testingEnvironment else {
++            return
++        }
++        let currentShouldKeepConnection = false
++        let userId = primaryContext.account.peerId.id._internalGetInt64Value()
++//        SGLogger.shared.log("SGIAP", "User id \(userId) currently keeps connection: \(currentShouldKeepConnection)")
++        if !currentShouldKeepConnection {
++            SGLogger.shared.log("SGIAP", "Asking user id \(userId) to keep connection: true")
++            primaryContext.account.network.shouldKeepConnection.set(.single(true))
++        }
++        // MARK: Swiftgram
++        let sgIqtpQueryString = makeIqtpQuery("s")
++        //
++        let iqtpResponse = try? await sgIqtpQuery(engine: primaryContext.engine, query: sgIqtpQueryString).awaitable()
++        guard let iqtpResponse = iqtpResponse else {
++            SGLogger.shared.log("SGIAP", "IQTP response is nil!")
++//            if !currentShouldKeepConnection {
++//                SGLogger.shared.log("SGIAP", "Setting user id \(userId) keep connection back to false")
++//                primaryContext.account.network.shouldKeepConnection.set(.single(false))
++//            }
++            DispatchQueue.main.async {
++                NotificationCenter.default.post(name: .SGIAPHelperValidationErrorNotification, object: nil, userInfo: ["error": "PayWall.ValidationError.TryAgain"])
++            }
++            return
++        }
++        SGLogger.shared.log("SGIAP", "Got IQTP response: \(iqtpResponse)")
++        let _ = try? await updateSGStatusInteractively(accountManager: primaryContext.sharedContext.accountManager, { value in
++            var value = value
++
++            let newStatus: Int64
++            if let status = Int64(iqtpResponse.value) {
++                newStatus = status
++            } else {
++                SGLogger.shared.log("SGIAP", "Can't parse IQTP response into status!")
++                newStatus = value.status // unparseable
++            }
++            
++            let userId = primaryContext.account.peerId.id._internalGetInt64Value()
++            if value.status != newStatus {
++                SGLogger.shared.log("SGIAP", "Updating \(userId) status \(value.status) -> \(newStatus)")
++                if newStatus > 1 {
++                    let stringUserId = String(userId)
++                    if SGSimpleSettings.shared.primaryUserId != stringUserId {
++                        SGLogger.shared.log("SGIAP", "Setting new primary user id: \(userId)")
++                        SGSimpleSettings.shared.primaryUserId = stringUserId
++                    }
++                } else {
++                    SGLogger.shared.log("SGIAP", "Status expired")
++                    DispatchQueue.main.async {
++                        NotificationCenter.default.post(name: .SGIAPHelperValidationErrorNotification, object: nil, userInfo: ["error": "PayWall.ValidationError.Expired"])
++                    }
++                }
++                value.status = newStatus
++            } else {
++                SGLogger.shared.log("SGIAP", "Status \(value.status) for \(userId) hasn't changed")
++                if newStatus < 2 {
++                    DispatchQueue.main.async {
++                        NotificationCenter.default.post(name: .SGIAPHelperValidationErrorNotification, object: nil, userInfo: ["error": "PayWall.ValidationError.TryAgain"])
++                    }
++                }
++            }
++            return value
++        }).awaitable()
++
++//        if !currentShouldKeepConnection {
++//            SGLogger.shared.log("SGIAP", "Setting user id \(userId) keep connection back to false")
++//            primaryContext.account.network.shouldKeepConnection.set(.single(false))
++//        }
++    }
++}
++
+ private final class NavigationBarOverflowMenuReferenceSource: ContextReferenceContentSource {
+     private let sourceView: UIView
+ 
