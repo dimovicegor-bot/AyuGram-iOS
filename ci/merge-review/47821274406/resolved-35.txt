@@ -1,0 +1,13 @@
+submodules/TelegramCore/Sources/SyncCore/SyncCore_StandaloneAccountTransaction.swift
+diff --git a/submodules/TelegramCore/Sources/SyncCore/SyncCore_StandaloneAccountTransaction.swift b/submodules/TelegramCore/Sources/SyncCore/SyncCore_StandaloneAccountTransaction.swift
+index 9fc2a6caa45..fc5c48534c6 100644
+--- a/submodules/TelegramCore/Sources/SyncCore/SyncCore_StandaloneAccountTransaction.swift
++++ b/submodules/TelegramCore/Sources/SyncCore/SyncCore_StandaloneAccountTransaction.swift
+@@ -276,6 +276,7 @@ public let telegramPostboxSeedConfiguration: SeedConfiguration = {
+             return result
+         },
+         displaySavedMessagesAsTopicListPreferencesKey: PreferencesKeys.displaySavedChatsAsTopics(),
++        mergeLocalMessageAttributes: ayuMergeLocalEmojiAttributes,
+         messageCounterNamespace: Namespaces.Message.Cloud,
+         messageCounterKinds: messageCounterKinds,
+         // The unseen mention, reaction and poll vote tags, by the raw bits they had (the conversion's input; the bits are

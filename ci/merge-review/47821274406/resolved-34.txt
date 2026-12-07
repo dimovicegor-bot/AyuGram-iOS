@@ -1,0 +1,29 @@
+submodules/TelegramCore/Sources/State/SynchronizePeerReadState.swift
+diff --git a/submodules/TelegramCore/Sources/State/SynchronizePeerReadState.swift b/submodules/TelegramCore/Sources/State/SynchronizePeerReadState.swift
+index ab5370048d1..d3f4b57bdec 100644
+--- a/submodules/TelegramCore/Sources/State/SynchronizePeerReadState.swift
++++ b/submodules/TelegramCore/Sources/State/SynchronizePeerReadState.swift
+@@ -1,3 +1,4 @@
++import SGSimpleSettings
+ import Foundation
+ import Postbox
+ internal import TelegramApi
+@@ -262,6 +263,10 @@ private func validatePeerReadState(network: Network, postbox: Postbox, stateMana
+             // and found the server behind again until something else pushed.
+             let localReadState = transaction.getPeerReadStates(peerId)?.first(where: { $0.0 == Namespaces.Message.Cloud })?.1
+             if let kept = readStateKeepingLocalMark(local: localReadState, server: updatedReadState) {
++                if AyuGramSettings.shared.snapshot.suppressRead {
++                    transaction.confirmSynchronizedIncomingReadState(peerId)
++                    return nil
++                }
+                 Logger.shared.log("SynchronizePeerReadStates", "\(peerId): validation found the local read mark ahead of the server's (\(String(describing: localReadState)) over \(updatedReadState)); kept, and pushed")
+                 resetIncomingReadStates(transaction: transaction, [peerId: [Namespaces.Message.Cloud: kept]], pushingLocalMarksOf: [peerId], keepingValidation: false)
+                 return nil
+@@ -282,6 +287,7 @@ private func validatePeerReadState(network: Network, postbox: Postbox, stateMana
+ }
+ 
+ private func pushPeerReadState(network: Network, postbox: Postbox, stateManager: AccountStateManager, peerId: PeerId, readState: PeerReadState) -> Signal<PeerReadState, PeerReadStateValidationError> {
++    if AyuGramSettings.shared.snapshot.suppressRead { return .single(readState) }
+     if peerId.namespace == Namespaces.Peer.SecretChat {
+         // Decide whether a request is needed before looking the peer up: inputSecretChat fails
+         // with .retry when the peer is not a TelegramSecretChat, which would respin an operation

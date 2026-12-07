@@ -1,0 +1,21 @@
+submodules/TelegramAudio/Sources/ManagedAudioSession.swift
+diff --git a/submodules/TelegramAudio/Sources/AudioSessionBackend.swift b/submodules/TelegramAudio/Sources/AudioSessionBackend.swift
+index 38dd7c31b90..b1ee8fb432b 100644
+--- a/submodules/TelegramAudio/Sources/AudioSessionBackend.swift
++++ b/submodules/TelegramAudio/Sources/AudioSessionBackend.swift
+@@ -1,3 +1,4 @@
++import SGSimpleSettings
+ import Foundation
+ import AVFoundation
+ 
+@@ -419,7 +420,9 @@ func applyAudioSessionOutputMode(_ outputMode: AudioSessionOutputMode, type: Man
+                 try AVAudioSession.sharedInstance().overrideOutputAudioPort(.speaker)
+             case .voiceCall, .playWithPossiblePortOverride, .record(true, _, _):
+                 try AVAudioSession.sharedInstance().overrideOutputAudioPort(.none)
+-                if ManagedAudioSessionImpl.respectsSystemRecordingInput, updatedType.isRecord {
++                if SGSimpleSettings.shared.forceBuiltInMic, isHeadsetPluggedIn, updatedType.isRecord, let builtin = AVAudioSession.sharedInstance().availableInputs?.first(where: { $0.portType == .builtInMic }) {
++                    try AVAudioSession.sharedInstance().setPreferredInput(builtin)
++                } else if ManagedAudioSessionImpl.respectsSystemRecordingInput, updatedType.isRecord {
+                     // Recording follows the system-wide microphone selection. Pinning a preferred
+                     // input here would override the user's choice (Settings ▸ Sounds & Haptics ▸
+                     // Input, or the Control Center input picker), so clear any preference this
