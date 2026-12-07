@@ -1,0 +1,14 @@
+submodules/TelegramCore/Sources/State/HistoryViewStateValidation.swift
+diff --git a/submodules/TelegramCore/Sources/State/HistoryViewStateValidation.swift b/submodules/TelegramCore/Sources/State/HistoryViewStateValidation.swift
+index 436b47dbb57..ae2f444f3a1 100644
+--- a/submodules/TelegramCore/Sources/State/HistoryViewStateValidation.swift
++++ b/submodules/TelegramCore/Sources/State/HistoryViewStateValidation.swift
+@@ -976,7 +976,7 @@ private func validateBatch(postbox: Postbox, network: Network, transaction: Tran
+                                     }
+                                     
+                                     transaction.updateMessage(id, update: { currentMessage in
+-                                        if updatedTimestamp != timestamp {
++                                        if updatedTimestamp != timestamp || previousMessage.text != message.text || !areMediaArraysEqual(previousMessage.media, message.media) {
+                                             var updatedLocalTags = message.localTags
+                                             if currentMessage.localTags.contains(.OutgoingLiveLocation) {
+                                                 updatedLocalTags.insert(.OutgoingLiveLocation)

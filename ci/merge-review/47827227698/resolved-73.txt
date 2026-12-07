@@ -1,0 +1,131 @@
+submodules/TelegramUI/Sources/Chat/ChatControllerLoadDisplayNode.swift
+diff --git a/submodules/TelegramUI/Sources/Chat/ChatControllerLoadDisplayNode.swift b/submodules/TelegramUI/Sources/Chat/ChatControllerLoadDisplayNode.swift
+index bacb57f896e..f5c7655de80 100644
+--- a/submodules/TelegramUI/Sources/Chat/ChatControllerLoadDisplayNode.swift
++++ b/submodules/TelegramUI/Sources/Chat/ChatControllerLoadDisplayNode.swift
+@@ -1,3 +1,4 @@
++import SGSimpleSettings
+ import Foundation
+ import UIKit
+ import SwiftSignalKit
+@@ -908,6 +909,22 @@ extension ChatControllerImpl {
+                 return
+             }
+             self.layoutActionOnViewTransitionAction = f
++            self.ayuSendActionToken += 1
++            var ayuGhostSchedule = AyuGramSettings.shared.extra.scheduleInGhost && AyuGramSettings.shared.snapshot.ghostMode
++            if case .scheduledMessages = self.presentationInterfaceState.subject {
++                ayuGhostSchedule = false
++            }
++            if ayuGhostSchedule {
++                let token = self.ayuSendActionToken
++                Queue.mainQueue().after(0.3, { [weak self] in
++                    guard let self, self.ayuSendActionToken == token, self.layoutActionOnViewTransitionAction != nil else {
++                        return
++                    }
++                    self.layoutActionOnViewTransitionAction = nil
++                    self.chatDisplayNode.historyNode.layoutActionOnViewTransition = nil
++                    f()
++                })
++            }
+             
+             if !enableSendAnimationV2 {
+                 self.chatDisplayNode.historyNode.pinToTopStableId = nil
+@@ -1420,7 +1437,18 @@ extension ChatControllerImpl {
+                         switch result {
+                             case let .result(messageId):
+                                 if let messageId = messageId {
+-                                    strongSelf.navigateToMessage(from: nil, to: .id(messageId, NavigateToMessageParams(timestamp: nil, quote: nil)))
++                                    if AyuGramSettings.shared.snapshot.suppressRead {
++                                        let context = strongSelf.context
++                                        let threadId = strongSelf.chatLocation.threadId
++                                        strongSelf.navigateToMessage(from: nil, to: .id(messageId, NavigateToMessageParams(timestamp: nil, quote: nil)), completion: {
++                                            context.account.viewTracker.updateMarkMentionsSeenForMessageIds(messageIds: Set([messageId]))
++                                            Queue.mainQueue().after(2.0) {
++                                                let _ = context.engine.messages.earliestUnseenPersonalMentionMessage(peerId: peerId, threadId: threadId).startStandalone()
++                                            }
++                                        })
++                                    } else {
++                                        strongSelf.navigateToMessage(from: nil, to: .id(messageId, NavigateToMessageParams(timestamp: nil, quote: nil)))
++                                    }
+                                 }
+                             case .loading:
+                                 break
+@@ -1487,6 +1515,17 @@ extension ChatControllerImpl {
+                                         strongSelf.chatDisplayNode.historyNode.displayUnseenReactionAnimationsAndMarkSeen(messageIds: [messageId])
+                                         
+                                         strongSelf.chatDisplayNode.historyNode.suspendReadingReactions = false
++                                        
++                                        if AyuGramSettings.shared.snapshot.suppressRead {
++                                            let context = strongSelf.context
++                                            let threadId = strongSelf.chatLocation.threadId
++                                            Queue.mainQueue().after(0.5) {
++                                                context.account.viewTracker.updateMarkReactionsAndVotesSeenForMessageIds(messageIds: Set([messageId]))
++                                            }
++                                            Queue.mainQueue().after(2.5) {
++                                                let _ = context.engine.messages.earliestUnseenPersonalReactionMessage(peerId: peerId, threadId: threadId).startStandalone()
++                                            }
++                                        }
+                                     })
+                                 }
+                             case .loading:
+@@ -1962,12 +2001,24 @@ extension ChatControllerImpl {
+                     }
+                 }
+             }))
+-        }, forwardSelectedMessages: { [weak self] in
++        }, forwardSelectedMessages: { [weak self] mode in
+             if let strongSelf = self {
+                 strongSelf.commitPurposefulAction()
+                 if let forwardMessageIdsSet = strongSelf.presentationInterfaceState.interfaceState.selectionState?.selectedIds {
+                     let forwardMessageIds = Array(forwardMessageIdsSet).sorted()
+-                    strongSelf.forwardMessages(messageIds: forwardMessageIds)
++                    // MARK: Swiftgram
++                    if let mode = mode {
++                        switch (mode) {
++                        case "toCloud":
++                            strongSelf.forwardMessagesToCloud(messageIds: forwardMessageIds, removeNames: false, openCloud: false, resetCurrent: true)
++                        case "hideNames":
++                            strongSelf.forwardMessages(forceHideNames: true, messageIds: forwardMessageIds, options: ChatInterfaceForwardOptionsState(hideNames: true, hideCaptions: false, unhideNamesOnCaptionChange: false))
++                        default:
++                            strongSelf.forwardMessages(messageIds: forwardMessageIds)
++                        }
++                    } else {
++                        strongSelf.forwardMessages(messageIds: forwardMessageIds)
++                    }
+                 }
+             }
+         }, forwardCurrentForwardMessages: { [weak self] in
+@@ -1977,7 +2028,7 @@ extension ChatControllerImpl {
+                     strongSelf.forwardMessages(messageIds: forwardMessageIds, options: strongSelf.presentationInterfaceState.interfaceState.forwardOptionsState, resetCurrent: true)
+                 }
+             }
+-        }, forwardMessages: { [weak self] messages in
++        }, forwardMessages: { [weak self] messages, mode in
+             if let strongSelf = self, !messages.isEmpty {
+                 guard !strongSelf.presentAccountFrozenInfoIfNeeded(delay: true) else {
+                     return
+@@ -1985,7 +2036,22 @@ extension ChatControllerImpl {
+                 
+                 strongSelf.commitPurposefulAction()
+                 let forwardMessageIds = messages.map { $0.id }.sorted()
+-                strongSelf.forwardMessages(messageIds: forwardMessageIds)
++                // MARK: Swiftgram
++                if let mode = mode {
++                    switch (mode) {
++                        case "forwardMessagesToCloudWithNoNamesAndOpen":
++                            strongSelf.forwardMessagesToCloud(messageIds: forwardMessageIds, removeNames: true, openCloud: true)
++                        case "forwardMessagesToCloud":
++                            strongSelf.forwardMessagesToCloud(messageIds: forwardMessageIds, removeNames: false, openCloud: false)
++                        case "forwardMessagesWithNoNames":
++                            strongSelf.forwardMessages(forceHideNames: true, messageIds: forwardMessageIds, options: ChatInterfaceForwardOptionsState(hideNames: true, hideCaptions: false, unhideNamesOnCaptionChange: false))
++                        default:
++                            strongSelf.forwardMessages(messageIds: forwardMessageIds)
++                    }
++                } else {
++                    strongSelf.forwardMessages(messageIds: forwardMessageIds)
++                }
++
+             }
+         }, updateForwardOptionsState: { [weak self] f in
+             if let strongSelf = self {

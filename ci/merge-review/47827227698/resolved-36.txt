@@ -1,0 +1,18 @@
+submodules/TelegramCore/Sources/State/ManagedSynchronizeMarkAllUnseenPersonalMessagesOperations.swift
+diff --git a/submodules/TelegramCore/Sources/State/ManagedSynchronizeMarkAllUnseenPersonalMessagesOperations.swift b/submodules/TelegramCore/Sources/State/ManagedSynchronizeMarkAllUnseenPersonalMessagesOperations.swift
+index ff27fc7ff32..ffba0f9cb97 100644
+--- a/submodules/TelegramCore/Sources/State/ManagedSynchronizeMarkAllUnseenPersonalMessagesOperations.swift
++++ b/submodules/TelegramCore/Sources/State/ManagedSynchronizeMarkAllUnseenPersonalMessagesOperations.swift
+@@ -1,3 +1,4 @@
++import SGSimpleSettings
+ import Foundation
+ internal import TelegramApi
+ import Postbox
+@@ -144,6 +145,7 @@ private func syncCoreStoredReadAlls(postbox: Postbox, stateManager: AccountState
+ /// A mentions "mark all read": `messages.readMentions` of the chat or, with a thread, its topic (a monoforum thread keeps
+ /// no mentions, and the request has no saved peer), repeated while the server reports more (`applyMarkAllUnseenAnswer`).
+ private func synchronizeMarkAllUnseen(transaction: Transaction, postbox: Postbox, network: Network, stateManager: AccountStateManager, peerId: PeerId, operation: SynchronizeMarkAllUnseenPersonalMessagesOperation) -> Signal<Void, NoError> {
++    // Telegram 13.5 uses versioned counter read-all operations; keep both sync engines consistent.
+     let key = MessageCounterKey(peerId: peerId, threadId: operation.threadId, kind: .mention)
+     guard let request = messageCounterReadAllRequest(transaction: transaction, network: network, key: key) else {
+         return .complete()

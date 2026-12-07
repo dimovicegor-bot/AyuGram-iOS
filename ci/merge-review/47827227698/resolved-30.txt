@@ -1,0 +1,80 @@
+submodules/TelegramCore/Sources/State/AccountViewTracker.swift
+diff --git a/submodules/TelegramCore/Sources/State/AccountViewTracker.swift b/submodules/TelegramCore/Sources/State/AccountViewTracker.swift
+index 22a5128f216..17a5386529c 100644
+--- a/submodules/TelegramCore/Sources/State/AccountViewTracker.swift
++++ b/submodules/TelegramCore/Sources/State/AccountViewTracker.swift
+@@ -1,3 +1,4 @@
++import SGSimpleSettings
+ import Foundation
+ import Postbox
+ import SwiftSignalKit
+@@ -831,6 +832,9 @@ public final class AccountViewTracker {
+     }
+     
+     public func updateViewCountForMessageIds(messageIds: Set<MessageId>, clientId: Int32) {
++        if AyuGramBackgroundLean.isActive {
++            return
++        }
+         self.queue.async { [self] in
+             var addedMessageIds: [MessageId] = []
+             let updatedState = ViewCountContextState(timestamp: Int32(CFAbsoluteTimeGetCurrent()), clientId: clientId, result: nil)
+@@ -973,6 +977,9 @@ public final class AccountViewTracker {
+     }
+     
+     public func updateReactionsForMessageIds(messageIds: Set<MessageId>, force: Bool = false) {
++        if AyuGramBackgroundLean.isActive {
++            return
++        }
+         self.queue.async { [self] in
+             var addedMessageIds: [MessageId] = []
+             let timestamp = Int32(CFAbsoluteTimeGetCurrent())
+@@ -1006,6 +1013,7 @@ public final class AccountViewTracker {
+     }
+     
+     public func updateSeenLiveLocationForMessageIds(messageIds: Set<MessageId>) {
++    guard !AyuGramSettings.shared.snapshot.suppressRead else { return }
+         self.queue.async { [self] in
+             var addedMessageIds: [MessageId] = []
+             let timestamp = Int32(CFAbsoluteTimeGetCurrent())
+@@ -1062,6 +1070,9 @@ public final class AccountViewTracker {
+     }
+     
+     public func updatedExtendedMediaForMessageIds(messageIds: Set<MessageId>) {
++        if AyuGramBackgroundLean.isActive {
++            return
++        }
+         self.queue.async { [self] in
+             var addedMessageIds: [MessageId] = []
+             let timestamp = Int32(CFAbsoluteTimeGetCurrent())
+@@ -1309,6 +1320,9 @@ public final class AccountViewTracker {
+     }
+     
+     public func refreshStoriesForMessageIds(messageIds: Set<MessageId>) {
++        if AyuGramBackgroundLean.isActive {
++            return
++        }
+         self.queue.async { [self] in
+             var addedMessageIds: [MessageId] = []
+             let timestamp = Int32(CFAbsoluteTimeGetCurrent())
+@@ -1389,6 +1403,9 @@ public final class AccountViewTracker {
+     }
+     
+     public func refreshInlineGroupCallsForMessageIds(messageIds: Set<MessageId>) {
++        if AyuGramBackgroundLean.isActive {
++            return
++        }
+         self.queue.async { [self] in
+             var addedMessageIds: [MessageId] = []
+             let timestamp = Int32(CFAbsoluteTimeGetCurrent())
+@@ -1717,7 +1734,10 @@ public final class AccountViewTracker {
+             if !addedMessageIds.isEmpty {
+                 if let account = self.account {
+                     let _ = (account.postbox.transaction { transaction -> Void in
+-                        markMentionsSeenInteractively(transaction: transaction, ids: addedMessageIds)
++                        // Do not emit automatic mention receipts in private-reading mode.
++                        if !AyuGramSettings.shared.snapshot.suppressRead {
++                            markMentionsSeenInteractively(transaction: transaction, ids: addedMessageIds)
++                        }
+                     }).start()
+                 }
+             }
