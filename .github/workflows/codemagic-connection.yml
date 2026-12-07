@@ -38,4 +38,13 @@ jobs:
               sys.exit("Unexpected app ID format")
           print("Codemagic authentication successful")
           print("RuslanGram application ID: " + app_id)
+          builds = get("/builds?appId=" + app_id)
+          records = builds if isinstance(builds, list) else builds.get("builds", [])
+          for build in records[:10]:
+              if build.get("appId", app_id) != app_id:
+                  continue
+              safe = {k: build[k] for k in ("_id", "id", "buildId", "status", "branch", "workflowId", "createdAt", "startedAt", "finishedAt") if k in build and isinstance(build[k], (str, int, float))}
+              print("CODEMAGIC_BUILD " + json.dumps(safe))
+          if not records:
+              print("No builds returned")
           PY
