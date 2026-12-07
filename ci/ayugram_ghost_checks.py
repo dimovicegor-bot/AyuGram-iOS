@@ -72,7 +72,21 @@ def check_sources(source: Path, variant: str):
     validate = validation.split('private func validatePeerReadState(', 1)[1].split('private func pushPeerReadState(', 1)[0]
     assert 'return .retry' not in validate, 'Local reads ahead of the server never restart validation forever'
     manager = (source / 'submodules/TelegramCore/Sources/State/ManagedSynchronizePeerReadStates.swift').read_text()
-    assert 'strongSelf.queue.after(1.0' in manager, 'Read state retries back off'
+    # Telegram 13.5 schedules retries through a per-peer failure counter and
+    # a disposable delayed signal, instead of the legacy fixed one-second timer.
+    if 'readStateRetryDelay(failures: failures)' in manager:
+        retry = manager.split('.start(error:', 1)[1].split('}, completed:', 1)[0]
+        completed = manager.split('}, completed:', 1)[1]
+        assert 'let failures = (strongSelf.failures[peerId] ?? 0) + 1' in retry
+        assert 'strongSelf.failures[peerId] = failures' in retry
+        assert 'let retryDelay = readStateRetryDelay(failures: failures)' in retry
+        assert 'operationDisposable?.set((Signal<Void, NoError>.single(Void())' in retry
+        assert '|> delay(retryDelay, queue: queue)).start(completed:' in retry
+        assert retry.index('|> delay(retryDelay, queue: queue)') < retry.index('strongSelf.activeOperations.removeValue(forKey: peerId)') < retry.index('strongSelf.update()')
+        assert 'current === activeOperation' in retry
+        assert 'strongSelf.failures.removeValue(forKey: peerId)' in completed
+    else:
+        assert 'strongSelf.queue.after(1.0' in manager, 'Read state retries back off'
     history = (source / 'Swiftgram/SGSettingsUI/Sources/AyuGramHistoryController.swift').read_text()
     cards = (source / 'Swiftgram/SGSettingsUI/Sources/AyuGramHistoryCardItem.swift').read_text()
     assert 'public func ayuGramHistoryController(context: AccountContext, messageId: MessageId? = nil, deletedIn: EnginePeer.Id? = nil' in history, 'Message context menu keeps its entry point'
