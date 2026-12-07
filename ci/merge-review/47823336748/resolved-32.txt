@@ -1,0 +1,21 @@
+submodules/TelegramCore/Sources/State/ResetState.swift
+diff --git a/submodules/TelegramCore/Sources/State/ResetState.swift b/submodules/TelegramCore/Sources/State/ResetState.swift
+index bfee4c32fc9..25de02cc7f4 100644
+--- a/submodules/TelegramCore/Sources/State/ResetState.swift
++++ b/submodules/TelegramCore/Sources/State/ResetState.swift
+@@ -556,11 +556,13 @@ private func writeAccountReset(postbox: Postbox, network: Network, accountPeerId
+                         return true
+                     }
+                 }
+-                setServerPinnedItemIds(transaction: transaction, groupId: .root, server: replacePinnedItemIds.map(PinnedItemId.peer), local: localPinnedItemIds, since: fetched.pinnedWriteMark)
++                if !transaction.ayuHasLocalRootPins {
++                    setServerPinnedItemIds(transaction: transaction, groupId: .root, server: replacePinnedItemIds.map(PinnedItemId.peer), local: localPinnedItemIds, since: fetched.pinnedWriteMark)
++                }
+             }
+             
+             for (peerId, summary) in fetchedChats.mentionTagSummaries {
+-                writeServerMessageCounter(transaction: transaction, peerId: peerId, threadId: nil, counterKind: .mention, topMessageId: summary.range.maxId, count: summary.count, kind: .reset)
++                writeServerMessageCounter(transaction: transaction, peerId: peerId, threadId: nil, counterKind: .mention, topMessageId: summary.range.maxId, count: ayuAdjustedMentionCount(transaction: transaction, peerId: peerId, count: summary.count), kind: .reset)
+             }
+             for (peerId, summary) in fetchedChats.reactionTagSummaries {
+                 writeServerMessageCounter(transaction: transaction, peerId: peerId, threadId: nil, counterKind: .reaction, topMessageId: summary.range.maxId, count: summary.count, kind: .reset)

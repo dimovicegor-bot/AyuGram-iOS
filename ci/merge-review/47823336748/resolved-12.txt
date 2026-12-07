@@ -1,0 +1,244 @@
+submodules/ChatListUI/Sources/ChatListSearchListPaneNode.swift
+diff --git a/submodules/ChatListUI/Sources/ChatListSearchListPaneNode.swift b/submodules/ChatListUI/Sources/ChatListSearchListPaneNode.swift
+index 4fb16d5ac47..b3b9583150f 100644
+--- a/submodules/ChatListUI/Sources/ChatListSearchListPaneNode.swift
++++ b/submodules/ChatListUI/Sources/ChatListSearchListPaneNode.swift
+@@ -1,3 +1,4 @@
++import SGSimpleSettings
+ import Foundation
+ import UIKit
+ import AsyncDisplayKit
+@@ -39,6 +40,7 @@ import ButtonComponent
+ import BundleIconComponent
+ import AnimatedTextComponent
+ import TextFormat
++import AyuGramProfileExtras
+ import AlertComponent
+ import AlertHeaderComponent
+ import LottieComponent
+@@ -57,6 +59,24 @@ private enum ChatListRecentEntryStableId: Hashable {
+     case footer
+ }
+ 
++private func ayuSearchEntryIsHidden(_ entry: ChatListSearchEntry) -> Bool {
++    let hidden = AyuGramHiddenChats.shared
++    switch entry {
++    case let .localPeer(peer, _, _, _, _, _, _, _, _, _, _, _):
++        return hidden.isHidden(peer.id.toInt64())
++    case let .globalPeer(peer, _, _, _, _, _, _, _, _, _, _):
++        return hidden.isHidden(peer.peer.id.toInt64())
++    case let .recentlySearchedPeer(peer, _, _, _, _, _, _, _, _, _):
++        return hidden.isHidden(peer.id.toInt64())
++    case let .topic(peer, _, _, _, _, _):
++        return hidden.isHidden(peer.id.toInt64())
++    case let .message(message, _, _, _, _, _, _, _, _, _, _, _, _, _, _):
++        return hidden.isHidden(message.id.peerId.toInt64())
++    default:
++        return false
++    }
++}
++
+ private enum ChatListRecentEntry: Comparable, Identifiable {
+     enum Section {
+         case local
+@@ -460,6 +480,9 @@ func chatListSearchPeerDetailsStatus(peer: EnginePeer, details: ChatListSearchPe
+     }
+ }
+ 
++public var ayuGramOpenWebSearch: ((AccountContext, String) -> Void)?
++public var ayuGramOpenAssistant: ((AccountContext) -> Void)?
++
+ public enum ChatListSearchEntryStableId: Hashable {
+     case threadId(Int64)
+     case localPeerId(EnginePeer.Id)
+@@ -468,6 +491,7 @@ public enum ChatListSearchEntryStableId: Hashable {
+     case messagePlaceholder(Int32)
+     case emptyMessagesFooter
+     case addContact
++    case webSearch
+ }
+ 
+ public enum ChatListSearchSectionExpandType {
+@@ -532,6 +556,7 @@ public enum ChatListSearchEntry: Comparable, Identifiable {
+     case messagePlaceholder(Int32, ChatListPresentationData, TelegramSearchPeersScope)
+     case emptyMessagesFooter(ChatListPresentationData, TelegramSearchPeersScope, String?)
+     case addContact(String, PresentationTheme, PresentationStrings)
++    case webSearch(String, PresentationTheme, PresentationStrings)
+ 
+     public var stableId: ChatListSearchEntryStableId {
+         switch self {
+@@ -553,6 +578,8 @@ public enum ChatListSearchEntry: Comparable, Identifiable {
+             return .emptyMessagesFooter
+         case .addContact:
+             return .addContact
++        case .webSearch:
++            return .webSearch
+         }
+     }
+ 
+@@ -690,11 +717,28 @@ public enum ChatListSearchEntry: Comparable, Identifiable {
+             } else {
+                 return false
+             }
++        case let .webSearch(lhsQuery, lhsTheme, lhsStrings):
++            if case let .webSearch(rhsQuery, rhsTheme, rhsStrings) = rhs {
++                return lhsQuery == rhsQuery && lhsTheme === rhsTheme && lhsStrings === rhsStrings
++            } else {
++                return false
++            }
+         }
+     }
+ 
+     public static func <(lhs: ChatListSearchEntry, rhs: ChatListSearchEntry) -> Bool {
++        if case .webSearch = lhs {
++            if case .webSearch = rhs {
++                return false
++            }
++            return true
++        }
++        if case .webSearch = rhs {
++            return false
++        }
+         switch lhs {
++        case .webSearch:
++            return true
+         case let .topic(_, _, lhsIndex, _, _, _):
+             if case let .topic(_, _, rhsIndex, _, _, _) = rhs {
+                 return lhsIndex <= rhsIndex
+@@ -711,7 +755,7 @@ public enum ChatListSearchEntry: Comparable, Identifiable {
+             }
+         case let .localPeer(_, _, _, lhsIndex, _, _, _, _, _, _, _, _, _):
+             switch rhs {
+-            case .topic, .recentlySearchedPeer:
++            case .topic, .recentlySearchedPeer, .webSearch:
+                 return false
+             case let .localPeer(_, _, _, rhsIndex, _, _, _, _, _, _, _, _, _):
+                 return lhsIndex <= rhsIndex
+@@ -720,7 +764,7 @@ public enum ChatListSearchEntry: Comparable, Identifiable {
+             }
+         case let .adPeer(_, lhsIndex, _, _, _, _, _, _):
+             switch rhs {
+-            case .topic, .recentlySearchedPeer, .localPeer:
++            case .topic, .recentlySearchedPeer, .localPeer, .webSearch:
+                 return false
+             case let .adPeer(_, rhsIndex, _, _, _, _, _, _):
+                 return lhsIndex <= rhsIndex
+@@ -729,7 +773,7 @@ public enum ChatListSearchEntry: Comparable, Identifiable {
+             }
+         case let .globalPeer(_, _, lhsIndex, _, _, _, _, _, _, _, _):
+             switch rhs {
+-            case .topic, .recentlySearchedPeer, .localPeer, .adPeer:
++            case .topic, .recentlySearchedPeer, .localPeer, .adPeer, .webSearch:
+                 return false
+             case let .globalPeer(_, _, rhsIndex, _, _, _, _, _, _, _, _):
+                 return lhsIndex <= rhsIndex
+@@ -1161,7 +1205,13 @@ public enum ChatListSearchEntry: Comparable, Identifiable {
+                     isSavedMessages = true
+                 }
+ 
+-                return ContactsPeerItem(presentationData: ItemListPresentationData(presentationData), sortOrder: nameSortOrder, displayOrder: nameDisplayOrder, context: context, peerMode: .generalSearch(isSavedMessages: isSavedMessages), peer: .peer(peer: peer.peer, chatPeer: peer.peer), status: .addressName(suffixString), badge: badge, requiresPremiumForMessaging: requiresPremiumForMessaging, enabled: enabled, selection: .none, editing: ContactsPeerItemEditing(editable: false, editing: false, revealed: false), index: nil, header: header, searchQuery: query, titleHighlightQuery: filter.contains(.displaySearchPeerDetails) ? query : nil, isAd: false, action: { _ in
++                let ayuStatus: ContactsPeerItemStatus
++                if let fakeText = ayuGramFakeNumberHolderText(peer: peer.peer, query: query, locale: strings.baseLanguageCode) {
++                    ayuStatus = .custom(string: NSAttributedString(string: fakeText, font: Font.regular(13.0), textColor: theme.list.itemDestructiveColor), multiline: false, isActive: false, icon: nil)
++                } else {
++                    ayuStatus = .addressName(suffixString)
++                }
++                return ContactsPeerItem(presentationData: ItemListPresentationData(presentationData), sortOrder: nameSortOrder, displayOrder: nameDisplayOrder, context: context, peerMode: .generalSearch(isSavedMessages: isSavedMessages), peer: .peer(peer: peer.peer, chatPeer: peer.peer), status: ayuStatus, badge: badge, requiresPremiumForMessaging: requiresPremiumForMessaging, enabled: enabled, selection: .none, editing: ContactsPeerItemEditing(editable: false, editing: false, revealed: false), index: nil, header: header, searchQuery: query, titleHighlightQuery: filter.contains(.displaySearchPeerDetails) ? query : nil, isAd: false, action: { _ in
+                     interaction.peerSelected(peer.peer, nil, nil, nil, false)
+                 }, disabledAction: { _ in
+                     interaction.disabledPeerSelected(peer.peer, nil, requiresPremiumForMessaging ? .premiumRequired : .generic)
+@@ -1370,6 +1420,11 @@ public enum ChatListSearchEntry: Comparable, Identifiable {
+                 return ContactsAddItem(context: context, theme: theme, strings: strings, phoneNumber: phoneNumber, header: ChatListSearchItemHeader(type: .phoneNumber, theme: theme, strings: strings, actionTitle: nil, action: nil), action: {
+                     interaction.addContact(phoneNumber)
+                 })
++            case let .webSearch(query, theme, _):
++                let icon = UIImage(systemName: "magnifyingglass")?.withTintColor(theme.list.itemAccentColor, renderingMode: .alwaysOriginal) ?? UIImage()
++                return ContactListActionItem(presentationData: ItemListPresentationData(presentationData), title: AyuGramSearchEngine.current.title + ": " + query, icon: .generic(icon), header: nil, action: {
++                    ayuGramOpenWebSearch?(context, query)
++                })
+         }
+     }
+ }
+@@ -2799,6 +2854,15 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
+                                     return (result.0, result.1, adPeers, false)
+                                 }
+                             }
++                            |> mapToSignal { value -> Signal<([FoundPeer], [FoundPeer], [AdPeer], Bool), NoError> in
++                                return ayuGramFakeNumberHolderPeer(engine: context.engine, query: query)
++                                |> map { fakeHolder -> ([FoundPeer], [FoundPeer], [AdPeer], Bool) in
++                                    guard let fakeHolder, !value.0.contains(where: { $0.peer.id == fakeHolder.id }), !value.1.contains(where: { $0.peer.id == fakeHolder.id }) else {
++                                        return value
++                                    }
++                                    return (value.0, value.1 + [FoundPeer(peer: fakeHolder, subscribers: nil)], value.2, value.3)
++                                }
++                            }
+                         )
+                     )
+                 }
+@@ -3585,6 +3649,20 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
+                     entries.append(.addContact(finalQuery, presentationData.theme, presentationData.strings))
+                 }
+ 
++                if case .chats = key, !peersFilter.contains(.excludeRecent), !finalQuery.isEmpty, !foundRemotePeers.3, !isViablePhoneNumber(finalQuery) {
++                    let hasPeers = entries.contains(where: { entry in
++                        switch entry {
++                        case .topic, .recentlySearchedPeer, .localPeer, .globalPeer, .adPeer:
++                            return true
++                        default:
++                            return false
++                        }
++                    })
++                    if !hasPeers {
++                        entries.insert(.webSearch(finalQuery, presentationData.theme, presentationData.strings), at: 0)
++                    }
++                }
++
+                 return (entries, isSearching, query)
+             }
+         }
+@@ -4093,6 +4171,9 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
+                     }
+                 }
+ 
++                if let entries = entriesAndFlags, !AyuGramHiddenChats.shared.hiddenPeerIds.isEmpty {
++                    entriesAndFlags = entries.filter { !ayuSearchEntryIsHidden($0) }
++                }
+                 let previousEntries = previousSearchItems.swap(entriesAndFlags)
+                 let previousQuery = previousSearchQuery.swap(currentQuery)
+                 let newEntries = entriesAndFlags ?? []
+@@ -4336,6 +4417,9 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
+                     if !doesPeerMatchFilter(peer: EnginePeer(peer), filter: peersFilter) {
+                         continue
+                     }
++                    if AyuGramHiddenChats.shared.isHidden(peer.id.toInt64()) {
++                        continue
++                    }
+                     peerIds.insert(peer.id)
+ 
+                     entries.append(.peer(index: index, peer: searchedPeer, .local, presentationData.theme, presentationData.strings, presentationData.dateTimeFormat, presentationData.nameSortOrder, presentationData.nameDisplayOrder, globalNotificationSettings, peerStoryStats[peer.id], requiresPremiumForMessaging[peer.id] ?? false))
+@@ -4604,7 +4688,15 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
+                     var result: [ChatListRecentEntry] = []
+                     var existingIds = Set<PeerId>()
+ 
++                    
++                    // MARK: Swiftgram
++                    // Hidding SwiftgramBot from recents so it won't annoy people. Ideally we should call removeRecentlyUsedApp, so it won't annoy users in other apps
++                    let skipId = 5846791198
++                    
+                     for id in localApps.peerIds {
++                        if id.id._internalGetInt64Value() == skipId {
++                            continue
++                        }
+                         if existingIds.contains(id) {
+                             continue
+                         }
+@@ -4644,6 +4736,9 @@ final class ChatListSearchListPaneNode: ASDisplayNode, ChatListSearchPaneNode {
+                     }
+                     if let remoteApps {
+                         for appPeerId in remoteApps {
++                            if appPeerId.id._internalGetInt64Value() == skipId {
++                                continue
++                            }
+                             if existingIds.contains(appPeerId) {
+                                 continue
+                             }

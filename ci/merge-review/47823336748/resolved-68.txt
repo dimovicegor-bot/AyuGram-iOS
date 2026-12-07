@@ -1,0 +1,187 @@
+submodules/TelegramUI/Sources/SharedAccountContext.swift
+diff --git a/submodules/TelegramUI/Sources/SharedAccountContext.swift b/submodules/TelegramUI/Sources/SharedAccountContext.swift
+index 6182073cca8..47b9c39e52d 100644
+--- a/submodules/TelegramUI/Sources/SharedAccountContext.swift
++++ b/submodules/TelegramUI/Sources/SharedAccountContext.swift
+@@ -1,3 +1,9 @@
++// MARK: Swiftgram
++import SGIAP
++import SGPayWall
++import SGProUI
++import SGSimpleSettings
++//
+ import Foundation
+ import UIKit
+ import UserNotifications
+@@ -359,6 +365,14 @@ public final class SharedAccountContextImpl: SharedAccountContext {
+         return self.immediateExperimentalUISettingsValue.with { $0 }
+     }
+     private var experimentalUISettingsDisposable: Disposable?
++
++    // MARK: Swiftgram
++    private var immediateSGStatusValue = Atomic<SGStatus>(value: SGStatus.default)
++    public var immediateSGStatus: SGStatus {
++        return self.immediateSGStatusValue.with { $0 }
++    }
++    private var sgStatusDisposable: Disposable?
++    public var SGIAP: SGIAPManager?
+     
+     public var presentGlobalController: (ViewController, Any?) -> Void = { _, _ in }
+     public var presentCrossfadeController: () -> Void = {}
+@@ -603,7 +617,8 @@ public final class SharedAccountContextImpl: SharedAccountContext {
+         let immediateExperimentalUISettingsValue = self.immediateExperimentalUISettingsValue
+         let _ = immediateExperimentalUISettingsValue.swap(initialPresentationDataAndSettings.experimentalUISettings)
+         
+-        GlassBackgroundView.useCustomGlassImpl = immediateExperimentalUISettingsValue.with({ $0.fakeGlass })
++        GlassBackgroundView.useCustomGlassImpl = immediateExperimentalUISettingsValue.with({ $0.fakeGlass }) || AyuLegacyUI.isEnabled
++        GlassBackgroundView.useFlatImpl = AyuLegacyUI.isEnabled
+         ManagedAudioSessionImpl.respectsSystemRecordingInput = immediateExperimentalUISettingsValue.with({ $0.respectSystemMicrophone })
+         MediaEditorVideoExport.forceLegacyStoryWriter = immediateExperimentalUISettingsValue.with({ $0.storyLegacyVideoWriter })
+         MediaEditorVideoExport.forceLegacyChatWriter = immediateExperimentalUISettingsValue.with({ $0.chatLegacyVideoWriter })
+@@ -614,7 +629,7 @@ public final class SharedAccountContextImpl: SharedAccountContext {
+                 let _ = immediateExperimentalUISettingsValue.swap(settings)
+                 
+                 flatBuffers_checkedGet = settings.checkSerializedData
+-                GlassBackgroundView.useCustomGlassImpl = settings.fakeGlass
++                GlassBackgroundView.useCustomGlassImpl = settings.fakeGlass || AyuLegacyUI.isEnabled
+                 ManagedAudioSessionImpl.respectsSystemRecordingInput = settings.respectSystemMicrophone
+                 MediaEditorVideoExport.forceLegacyStoryWriter = settings.storyLegacyVideoWriter
+                 MediaEditorVideoExport.forceLegacyChatWriter = settings.chatLegacyVideoWriter
+@@ -625,6 +640,21 @@ public final class SharedAccountContextImpl: SharedAccountContext {
+             }
+         })
+         
++        // MARK: Swiftgram
++        let immediateSGStatusValue = self.immediateSGStatusValue
++        self.sgStatusDisposable = (self.accountManager.sharedData(keys: [ApplicationSpecificSharedDataKeys.sgStatus])
++        |> deliverOnMainQueue).start(next: { sharedData in
++            if let settings = sharedData.entries[ApplicationSpecificSharedDataKeys.sgStatus]?.get(SGStatus.self) {
++                let _ = immediateSGStatusValue.swap(settings)
++                SGSimpleSettings.shared.ephemeralStatus = settings.status
++                SGSimpleSettings.shared.status = settings.status
++            } else {
++                SGSimpleSettings.shared.ephemeralStatus = SGStatus.default.status
++                SGSimpleSettings.shared.status = SGStatus.default.status
++            }
++        })
++        self.initSGIAP(isMainApp: applicationBindings.isMainApp)
++        //
+         let _ = self.contactDataManager?.personNameDisplayOrder().start(next: { order in
+             let _ = updateContactSettingsInteractively(accountManager: accountManager, { settings in
+                 var settings = settings
+@@ -908,6 +938,7 @@ public final class SharedAccountContextImpl: SharedAccountContext {
+                         }
+                     } else {
+                         Logger.shared.log("SharedAccountContext", "removing record \(accountRecord.0): its account opened unauthorized")
++                        AyuGramSessionLog.log("account \(accountRecord.0.int64) has no authorization in its database, record removed")
+                         let _ = accountManager.transaction({ transaction in
+                             transaction.updateRecord(accountRecord.0, { _ in
+                                 return nil
+@@ -969,6 +1000,9 @@ public final class SharedAccountContextImpl: SharedAccountContext {
+                     self.launchPrimaryAccountContextPromise.set(.never())
+                     self.activeAccountsValue!.accounts.sort(by: { $0.2 < $1.2 })
+                     self.activeAccountsPromise.set(.single(self.activeAccountsValue!))
++                    AyuGramBadgeSync.shared.start()
++                    AyuGramClientBadges.shared.setActiveAccount(self.activeAccountsValue!.primary?.account.peerId.toInt64())
++                    AyuGramProfileRelay.shared.setActiveAccount(self.activeAccountsValue!.primary?.account.peerId.id._internalGetInt64Value())
+                     
+                     self.performAccountSettingsImportIfNecessary()
+                 }
+@@ -1298,8 +1332,20 @@ public final class SharedAccountContextImpl: SharedAccountContext {
+         self.callPeerDisposable?.dispose()
+     }
+     
++    // MARK: Swiftgram
++    var didPerformSGUISettingsMigration = false
++    //
++    // MARK: Swiftgram
++    func sgPrimaryAccountContextForMigration() -> AccountContext? {
++        return self.activeAccountsValue?.primary
++    }
++    //
+     private var didPerformAccountSettingsImport = false
++    
+     private func performAccountSettingsImportIfNecessary() {
++        // MARK: Swiftgram
++        self.performSGUISettingsMigrationIfNecessary()
++        //
+         if self.didPerformAccountSettingsImport {
+             return
+         }
+@@ -1463,7 +1509,7 @@ public final class SharedAccountContextImpl: SharedAccountContext {
+             } else {
+                 self.hasGroupCallOnScreenPromise.set(thisCallIsOnScreenPromise.get())
+                 
+-                if !call.isIntegratedWithCallKit {
++                if !call.isIntegratedWithCallKit || UIApplication.shared.applicationState == .active {
+                     self.callPeerDisposable = (call.context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: call.peerId))
+                     |> deliverOnMainQueue).startStrict(next: { [weak self, weak call] peer in
+                         guard let self, let call, let peer else {
+@@ -5759,6 +5805,67 @@ private func useFlatModalCallsPresentation(context: AccountContext) -> Bool {
+     return true
+ }
+ 
++
++
++// MARK: Swiftgram
++extension SharedAccountContextImpl {
++    func initSGIAP(isMainApp: Bool) {
++        if isMainApp {
++            self.SGIAP = SGIAPManager()
++        } else {
++            self.SGIAP = nil
++        }
++    }
++    
++    public func makeSGProController(context: AccountContext) -> ViewController {
++        let controller = sgProController(context: context)
++        return controller
++    }
++
++    public func makeSGPayWallController(context: AccountContext) -> ViewController? {
++        guard #available(iOS 13.0, *) else {
++            return nil
++        }
++        guard let sgIAP = self.SGIAP else {
++            return nil
++        }
++
++        let statusSignal = self.accountManager.sharedData(keys: [ApplicationSpecificSharedDataKeys.sgStatus])
++        |> map { sharedData -> Int64 in
++            let sgStatus = sharedData.entries[ApplicationSpecificSharedDataKeys.sgStatus]?.get(SGStatus.self) ?? SGStatus.default
++            return sgStatus.status
++        }
++
++        let proController = self.makeSGProController(context: context)
++        let sgWebSettings = context.currentAppConfiguration.with { $0 }.sgWebSettings
++        let presentationData = self.currentPresentationData.with { $0 }
++        var payWallController: ViewController? = nil
++        let openUrl: ((String, Bool) -> Void) = { [weak self, weak context] url, forceExternal in
++            guard let strongSelf = self, let strongContext = context, let strongPayWallController = payWallController else {
++                return
++            }
++            let navigationController = strongPayWallController.navigationController as? NavigationController
++            Queue.mainQueue().async {
++                strongSelf.openExternalUrl(context: strongContext, urlContext: .generic, url: url, forceExternal: forceExternal, presentationData: presentationData, navigationController: navigationController, dismissInput: {})
++            }
++        }
++        
++        var supportUrl: String? = nil
++        if let supportUrlString = sgWebSettings.global.proSupportUrl, !supportUrlString.isEmpty, let data = Data(base64Encoded: supportUrlString), let decodedString = String(data: data, encoding: .utf8) {
++            supportUrl = decodedString
++        }
++        payWallController = sgPayWallController(statusSignal: statusSignal, replacementController: proController, presentationData: presentationData, SGIAPManager: sgIAP, openUrl: openUrl, paymentsEnabled: sgWebSettings.global.paymentsEnabled, canBuyInBeta: sgWebSettings.user.canBuyInBeta, openAppStorePage: self.applicationBindings.openAppStorePage, proSupportUrl: supportUrl)
++        return payWallController
++    }
++    
++    public func makeSGUpdateIOSController() -> ViewController {
++        let presentationData = self.currentPresentationData.with { $0 }
++        let controller = textAlertController(sharedContext: self, title: nil, text: "Common.UpdateOS".i18n(presentationData.strings.baseLanguageCode), actions: [TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {
++        })])
++        return controller
++    }
++}
++
+ private func emojiClearGroupContextController(presentationData: PresentationData, title: String, sourceView: UIView, sourceRect: CGRect, action: @escaping () -> Void) -> ViewController {
+     return makeEmojiClearGroupContextController(presentationData: presentationData, title: title, sourceView: sourceView, sourceRect: sourceRect, action: action)
+ }
