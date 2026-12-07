@@ -1,0 +1,29 @@
+submodules/TelegramUI/Components/PeerSelectionController/Sources/PeerSelectionController.swift
+diff --git a/submodules/TelegramUI/Components/PeerSelectionController/Sources/PeerSelectionController.swift b/submodules/TelegramUI/Components/PeerSelectionController/Sources/PeerSelectionController.swift
+index b196611a9a9..048c9dfa42f 100644
+--- a/submodules/TelegramUI/Components/PeerSelectionController/Sources/PeerSelectionController.swift
++++ b/submodules/TelegramUI/Components/PeerSelectionController/Sources/PeerSelectionController.swift
+@@ -13,6 +13,7 @@ import ChatListFilterTabContainerNode
+ 
+ public final class PeerSelectionControllerImpl: ViewController, PeerSelectionController {
+     private let context: AccountContext
++    private let forceHideNames: Bool
+     
+     private var presentationData: PresentationData
+     private var presentationDataDisposable: Disposable?
+@@ -103,6 +104,7 @@ public final class PeerSelectionControllerImpl: ViewController, PeerSelectionCon
+     
+     public init(_ params: PeerSelectionControllerParams) {
+         self.context = params.context
++        self.forceHideNames = params.forceHideNames
+         self.filter = params.filter
+         self.forumPeerId = params.forumPeerId
+         self.hasFilters = params.hasFilters
+@@ -379,6 +381,7 @@ public final class PeerSelectionControllerImpl: ViewController, PeerSelectionCon
+         
+         self.displayNode = PeerSelectionControllerNode(
+             context: self.context,
++            forceHideNames: self.forceHideNames,
+             controller: self,
+             presentationData: self.presentationData,
+             filter: nodeFilter,
