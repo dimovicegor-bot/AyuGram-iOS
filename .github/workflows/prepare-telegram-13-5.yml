@@ -214,7 +214,7 @@ jobs:
           # The old peer grid and controller node were removed upstream. Port the
           # story preference to ShareScreen; the new modal already supplies VoiceOver
           # focus, localized actions, search and selected-peer accessibility.
-          deleted_share_sources = {"submodules/ShareController/Sources/ShareControllerNode.swift":["878a8eab81eeb9d37082e4dba683f8841984bcae","495a97fac8c429d70ec0dbcf1cef195a78eda410"],"submodules/ShareController/Sources/SharePeersContainerNode.swift":["1bc44a39f920e3c5294bae52d96d48164d96a27f","610a3dfdf51c870876e82bca3464a813f437e3be"]}
+          deleted_share_sources = {"submodules/ShareController/Sources/ShareController.swift":["b69ebe61d24850ea97b160feec5a636be401d33b","9ba221981a27a76f61fa5a5390466c89aef29095"],"submodules/ShareController/Sources/ShareControllerNode.swift":["878a8eab81eeb9d37082e4dba683f8841984bcae","495a97fac8c429d70ec0dbcf1cef195a78eda410"],"submodules/ShareController/Sources/SharePeersContainerNode.swift":["1bc44a39f920e3c5294bae52d96d48164d96a27f","610a3dfdf51c870876e82bca3464a813f437e3be"]}
           try:
               prepared_share = {}
               for name, expected in deleted_share_sources.items():
@@ -223,6 +223,7 @@ jobs:
                   if actual != {'1': expected[0], '2': expected[1]}:
                       raise ValueError('Deleted share source changed: ' + name)
               share_edits = [["submodules/TelegramUI/Components/ShareScreen/Sources/ShareScreen.swift","import Foundation\n","import SGSimpleSettings\nimport Foundation\n"],["submodules/TelegramUI/Components/ShareScreen/Sources/ShareScreen.swift","initialCaption: self.caption, hasStory: shareStory != nil,","initialCaption: self.caption, hasStory: shareStory != nil && SGSimpleSettings.shared.showRepostToStoryV2,"],["submodules/TelegramUI/Components/ShareScreen/Sources/ShareScreen.swift","initialCaption: self.caption, hasStory: self.shareStory != nil,","initialCaption: self.caption, hasStory: self.shareStory != nil && SGSimpleSettings.shared.showRepostToStoryV2,"],["submodules/TelegramUI/Components/ShareScreen/Sources/ShareScreen.swift","guard !self.sender.isSending, let shareStory = self.shareStory else { return }","guard SGSimpleSettings.shared.showRepostToStoryV2, !self.sender.isSending, let shareStory = self.shareStory else { return }"],["submodules/TelegramUI/Components/ShareScreen/BUILD","    deps = [\n        \"//submodules/AsyncDisplayKit\",","    deps = [\n        \"//Swiftgram/SGSimpleSettings:SGSimpleSettings\",\n        \"//submodules/AsyncDisplayKit\","]]
+              share_edits += [["submodules/TelegramUI/Components/ShareScreen/Sources/ShareScreen.swift","    private let preferredAction: ShareControllerPreferredAction\n","    private let preferredAction: ShareControllerPreferredAction\n    fileprivate let ayuPreferSystemSharing: Bool\n"],["submodules/TelegramUI/Components/ShareScreen/Sources/ShareScreen.swift","        self.externalConfiguration = externalConfiguration\n","        self.externalConfiguration = externalConfiguration\n        self.ayuPreferSystemSharing = SGSimpleSettings.shared.forceSystemSharing && externalShare && externalConfiguration == nil && externalShareSubject != nil && immediatePeerId == nil\n"],["submodules/TelegramUI/Components/ShareScreen/Sources/ShareScreen.swift","    private var isAppearing = false\n","    private var isAppearing = false\n    private var ayuDidRequestSystemShare = false\n"],["submodules/TelegramUI/Components/ShareScreen/Sources/ShareScreen.swift","        self.navigation.viewDidAppear(animated)\n","        self.navigation.viewDidAppear(animated)\n        if self.screen.ayuPreferSystemSharing && !self.ayuDidRequestSystemShare {\n            self.ayuDidRequestSystemShare = true\n            self.screen.externalShare()\n        }\n"]]
               share_blobs = {"submodules/TelegramUI/Components/ShareScreen/Sources/ShareScreen.swift":"63aff5d4080e33db355b7ca1585987a9c6262686","submodules/TelegramUI/Components/ShareScreen/BUILD":"55a064b289ae42ee2fdd179e75c3d1c7c098e5f5"}
               for dest, old, new in share_edits:
                   if dest not in prepared_share:
@@ -238,6 +239,20 @@ jobs:
               (review/'relocated-share-accessibility.txt').write_bytes(git('diff','--cached',os.environ['TARGET'],'--',*prepared_share))
           except (ValueError, AssertionError, subprocess.CalledProcessError) as e:
               print('SHARE RELOCATION REVIEW REQUIRED:',str(e))
+          # The old tag-based unseen lookup is replaced by the versioned message-counter engine.
+          # Keep the new implementation (including failed-fill handling), not a duplicate enum/function.
+          old_unseen = 'submodules/TelegramCore/Sources/TelegramEngine/Messages/EarliestUnseenPersonalMentionMessage.swift'
+          try:
+              actual = {line.split()[2]: line.split()[1] for line in git('ls-files','-u','--',old_unseen).decode().splitlines()}
+              assert actual == {'1':'da4635e46fd49f65e14cd99dc2d2e840bba2aa19','2':'83b0b7fc6347eba3bc819d5c0d73d01994a8e20e'}, 'Old unseen source changed'
+              next_unseen = 'submodules/TelegramCore/Sources/TelegramEngine/Messages/NextUnseenMessage.swift'
+              assert not git('ls-files','-u','--',next_unseen)
+              assert git('hash-object',next_unseen).decode().strip() == git('rev-parse',os.environ['TARGET']+':'+next_unseen).decode().strip(), 'New unseen source changed'
+              assert 'func _internal_earliestUnseenMessage' in pathlib.Path(next_unseen).read_text()
+              subprocess.run(['git','rm','-f','--',old_unseen],check=True)
+              code_resolved.append(old_unseen)
+          except (ValueError, AssertionError, subprocess.CalledProcessError) as e:
+              print('UNSEEN RELOCATION REVIEW REQUIRED:',str(e))
           for name in conflicts():
               if name not in reviewed:
                   continue
