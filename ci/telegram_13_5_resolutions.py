@@ -710,3 +710,1272 @@ def transform(path, local, upstream):
     for old, new in _BATCH_EIGHT[path]:
         upstream = replace(upstream, old, new)
     return upstream
+
+
+# Batch nine: reviewed, exact-blob line edits. Positions refer to Telegram 13.5 stage 3.
+# Retain both versions' independent edits, combine end-of-file declarations, and adapt
+# notification metadata to storedMessage and contact search to highlightQuery.
+_BATCH_NINE = {
+  "Telegram/NotificationService/Sources/NotificationService.swift": [
+    [
+      3184,
+      [],
+      [
+        "",
+        "extension NotificationContent {",
+        "    var forceIsEmpty: Bool {",
+        "        if self.sgStatus.status > 1 && !self.isEmpty {",
+        "            if self.isPinned {",
+        "                var desiredAction = PINNED_MESSAGE_ACTION",
+        "                if let chatId = chatId, let exceptionAction = PINNED_MESSAGE_ACTION_EXCEPTIONS[\"\\(chatId)\"] {",
+        "                    desiredAction = exceptionAction",
+        "                }",
+        "                if desiredAction == \"disabled\" {",
+        "                    return true",
+        "                }",
+        "            }",
+        "            if self.isMentionOrReply {",
+        "                var desiredAction = MENTION_AND_REPLY_ACTION",
+        "                if let chatId = chatId, let exceptionAction = MENTION_AND_REPLY_ACTION_EXCEPTIONS[\"\\(chatId)\"] {",
+        "                    desiredAction = exceptionAction",
+        "                }",
+        "                if desiredAction == \"disabled\" {",
+        "                    return true",
+        "                }",
+        "            }",
+        "        }",
+        "        return false",
+        "    }",
+        "    var forceIsSilent: Bool {",
+        "        if self.sgStatus.status > 1 && !self.silent {",
+        "            if self.isPinned {",
+        "                var desiredAction = PINNED_MESSAGE_ACTION",
+        "                if let chatId = chatId, let exceptionAction = PINNED_MESSAGE_ACTION_EXCEPTIONS[\"\\(chatId)\"] {",
+        "                    desiredAction = exceptionAction",
+        "                }",
+        "                if desiredAction == \"silenced\" {",
+        "                    return true",
+        "                }",
+        "            }",
+        "            if self.isMentionOrReply {",
+        "                var desiredAction = MENTION_AND_REPLY_ACTION",
+        "                if let chatId = chatId, let exceptionAction = MENTION_AND_REPLY_ACTION_EXCEPTIONS[\"\\(chatId)\"] {",
+        "                    desiredAction = exceptionAction",
+        "                }",
+        "                if desiredAction == \"silenced\" {",
+        "                    return true",
+        "                }",
+        "            }",
+        "        }",
+        "        return false",
+        "    }",
+        "}"
+      ]
+    ],
+    [
+      2724,
+      [],
+      [
+        "                            if content.isEmpty || content.forceIsEmpty {",
+        "                                strongSelf.removeEmptyNotifications()",
+        "                            }"
+      ]
+    ],
+    [
+      2723,
+      [],
+      [
+        "                            // MARK: Swiftgram",
+        "                            strongSelf.removeEmptyNotificationsOnce()"
+      ]
+    ],
+    [
+      2693,
+      [],
+      [
+        "    // MARK: Swiftgram",
+        "    func removeEmptyNotificationsOnce() {",
+        "        if !LEGACY_NOTIFICATIONS_FIX {",
+        "            return",
+        "        }",
+        "        var emptyNotifications: [String] = []",
+        "        UNUserNotificationCenter.current().getDeliveredNotifications(completionHandler: { notifications in",
+        "            for notification in notifications {",
+        "                if notification.request.content.threadIdentifier == \"empty-notification\" {",
+        "                    emptyNotifications.append(notification.request.identifier)",
+        "                }",
+        "            }",
+        "            if !emptyNotifications.isEmpty {",
+        "                UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: emptyNotifications)",
+        "                #if DEBUG",
+        "                NSLog(\"Empty notifications removed once. Count \\(emptyNotifications.count)\")",
+        "                #endif",
+        "            }",
+        "        })",
+        "    }",
+        "    ",
+        "    func removeEmptyNotifications() {",
+        "        if !LEGACY_NOTIFICATIONS_FIX {",
+        "            return",
+        "        }",
+        "        self.notificationRemovalTries += 1",
+        "        if self.emptyNotificationsRemoved || self.notificationRemovalTries > self.maxNotificationRemovalTries  {",
+        "            #if DEBUG",
+        "            NSLog(\"Notification removal try rejected \\(self.notificationRemovalTries)\")",
+        "            #endif",
+        "            return",
+        "        }",
+        "        var emptyNotifications: [String] = []",
+        "        #if DEBUG",
+        "        NSLog(\"Notification removal try \\(notificationRemovalTries)\")",
+        "        #endif",
+        "        UNUserNotificationCenter.current().getDeliveredNotifications(completionHandler: { notifications in",
+        "            for notification in notifications {",
+        "                if notification.request.content.threadIdentifier == \"empty-notification\" {",
+        "                    emptyNotifications.append(notification.request.identifier)",
+        "                }",
+        "            }",
+        "            if !emptyNotifications.isEmpty {",
+        "                UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: emptyNotifications)",
+        "                self.emptyNotificationsRemoved = true",
+        "                #if DEBUG",
+        "                NSLog(\"Empty notifications removed on try \\(self.notificationRemovalTries). Count \\(emptyNotifications.count)\")",
+        "                #endif",
+        "            } else {",
+        "                self.removeEmptyNotifications()",
+        "            }",
+        "        })",
+        "        ",
+        "    }",
+        "    "
+      ]
+    ],
+    [
+      2688,
+      [],
+      [
+        "    // MARK: Swiftgram",
+        "    private var emptyNotificationsRemoved: Bool = false",
+        "    private var notificationRemovalTries: Int32 = 0",
+        "    private let maxNotificationRemovalTries: Int32 = 30"
+      ]
+    ],
+    [
+      2654,
+      [
+        "                        let content = NotificationContent(isLockedMessage: nil)"
+      ],
+      [
+        "                        let content = NotificationContent(sgStatus: sgStatus, isLockedMessage: nil)"
+      ]
+    ],
+    [
+      2635,
+      [
+        "                                        let content = NotificationContent(isLockedMessage: nil)"
+      ],
+      [
+        "                                        let content = NotificationContent(sgStatus: sgStatus, isLockedMessage: nil, isEmpty: true)"
+      ]
+    ],
+    [
+      2594,
+      [
+        "                                            var content = NotificationContent(isLockedMessage: nil)"
+      ],
+      [
+        "                                            var content = NotificationContent(sgStatus: sgStatus, isLockedMessage: nil, isEmpty: true)"
+      ]
+    ],
+    [
+      2542,
+      [
+        "                                    let content = NotificationContent(isLockedMessage: nil)"
+      ],
+      [
+        "                                    let content = NotificationContent(sgStatus: sgStatus, isLockedMessage: nil, isEmpty: true)"
+      ]
+    ],
+    [
+      2500,
+      [
+        "                                            var content = NotificationContent(isLockedMessage: nil)"
+      ],
+      [
+        "                                            var content = NotificationContent(sgStatus: sgStatus, isLockedMessage: nil, isEmpty: true)"
+      ]
+    ],
+    [
+      2476,
+      [
+        "                                _internal_deleteMessages(transaction: transaction, mediaBox: mediaBox, ids: ids, deleteMedia: true)"
+      ],
+      [
+        "                                // MARK: AyuGram",
+        "                                _internal_ayuGramDeleteNotifiedMessages(transaction: transaction, mediaBox: mediaBox, ids: ids)"
+      ]
+    ],
+    [
+      2408,
+      [
+        "                                                content = NotificationContent(isLockedMessage: nil)"
+      ],
+      [
+        "                                                content = NotificationContent(sgStatus: sgStatus, isLockedMessage: nil)"
+      ]
+    ],
+    [
+      2208,
+      [
+        "                                            let content = NotificationContent(isLockedMessage: isReaction ? isLockedMessage : isLockedStoryMessage)"
+      ],
+      [
+        "                                            let content = NotificationContent(sgStatus: sgStatus, isLockedMessage: isReaction ? isLockedMessage : isLockedStoryMessage, isEmpty: true)"
+      ]
+    ],
+    [
+      2127,
+      [],
+      [
+        "                                            if let messageId, let message = storedMessage {",
+        "                                                for media in message.media {",
+        "                                                    if let action = media as? TelegramMediaAction, case .pinnedMessageUpdated = action.action {",
+        "                                                        content.isPinned = true",
+        "                                                    }",
+        "                                                }",
+        "                                                if messageId.peerId.namespace == Namespaces.Peer.CloudGroup || messageId.peerId.namespace == Namespaces.Peer.CloudChannel {",
+        "                                                    for attribute in message.attributes {",
+        "                                                        if let attribute = attribute as? NotificationInfoMessageAttribute, attribute.flags.contains(.personal) {",
+        "                                                            content.isMentionOrReply = true",
+        "                                                        }",
+        "                                                    }",
+        "                                                }",
+        "                                            }"
+      ]
+    ],
+    [
+      2103,
+      [
+        "                                                                content = NotificationContent(isLockedMessage: nil)"
+      ],
+      [
+        "                                                                content = NotificationContent(sgStatus: sgStatus, isLockedMessage: nil, isMentionOrReply: isMentionOrReply, chatId: chatId)"
+      ]
+    ],
+    [
+      1997,
+      [
+        "                                                    content = NotificationContent(isLockedMessage: nil)"
+      ],
+      [
+        "                                                    content = NotificationContent(sgStatus: sgStatus, isLockedMessage: nil, isMentionOrReply: isMentionOrReply, chatId: chatId)"
+      ]
+    ],
+    [
+      1537,
+      [
+        "                                            let content = NotificationContent(isLockedMessage: isLockedMessage)"
+      ],
+      [
+        "                                            let content = NotificationContent(sgStatus: sgStatus, isLockedMessage: isLockedMessage)"
+      ]
+    ],
+    [
+      1535,
+      [],
+      [
+        "                                    // MARK: Swiftgram",
+        "                                    if let mediaAction = customMedia as? TelegramMediaAction, case .pinnedMessageUpdated = mediaAction.action {",
+        "                                        content.isPinned = true",
+        "                                    }",
+        "                                    "
+      ]
+    ],
+    [
+      1505,
+      [
+        "                            let content = NotificationContent(isLockedMessage: nil)"
+      ],
+      [
+        "                            let content = NotificationContent(sgStatus: sgStatus, isLockedMessage: nil, isEmpty: true)"
+      ]
+    ],
+    [
+      1488,
+      [
+        "                                        var content = NotificationContent(isLockedMessage: nil)"
+      ],
+      [
+        "                                        var content = NotificationContent(sgStatus: sgStatus, isLockedMessage: nil)"
+      ]
+    ],
+    [
+      1479,
+      [
+        "                                        let content = NotificationContent(isLockedMessage: nil)"
+      ],
+      [
+        "                                        let content = NotificationContent(sgStatus: sgStatus, isLockedMessage: nil)"
+      ]
+    ],
+    [
+      1458,
+      [
+        "                                let content = NotificationContent(isLockedMessage: nil)"
+      ],
+      [
+        "                                let content = NotificationContent(sgStatus: sgStatus, isLockedMessage: nil)"
+      ]
+    ],
+    [
+      1442,
+      [
+        "                                        var content = NotificationContent(isLockedMessage: nil)"
+      ],
+      [
+        "                                        var content = NotificationContent(sgStatus: sgStatus, isLockedMessage: nil)"
+      ]
+    ],
+    [
+      1433,
+      [
+        "                                        let content = NotificationContent(isLockedMessage: nil)"
+      ],
+      [
+        "                                        let content = NotificationContent(sgStatus: sgStatus, isLockedMessage: nil)"
+      ]
+    ],
+    [
+      1410,
+      [
+        "                                let content = NotificationContent(isLockedMessage: nil)"
+      ],
+      [
+        "                                let content = NotificationContent(sgStatus: sgStatus, isLockedMessage: nil)"
+      ]
+    ],
+    [
+      1374,
+      [
+        "                            var content: NotificationContent = NotificationContent(isLockedMessage: nil)"
+      ],
+      [
+        "                            var content: NotificationContent = NotificationContent(sgStatus: sgStatus, isLockedMessage: nil)"
+      ]
+    ],
+    [
+      1369,
+      [],
+      [
+        "",
+        "                                    // MARK: AyuGram",
+        "                                    // A message deleted before the poll stores it exists only in this",
+        "                                    // notification; Save Deleted Messages keeps it from this copy.",
+        "                                    if let locKey = payloadJson[\"loc-key\"] as? String, ayuGramIsMessageNotification(locKey: locKey) {",
+        "                                        let text = content.body ?? \"\"",
+        "                                        let attachment = ayuGramAttachmentData",
+        "                                        let authorId: PeerId? = peerId.namespace == Namespaces.Peer.CloudUser ? peerId : nil",
+        "                                        let threadId = (payloadJson[\"topic_id\"] as? String).flatMap { Int64($0) }",
+        "                                        recordNotificationLink = recordNotificationLink",
+        "                                        |> then(stateManager.postbox.transaction { transaction -> Void in",
+        "                                            _internal_ayuGramRememberNotifiedMessage(transaction: transaction, id: messageIdValue, threadId: threadId, authorId: authorId, text: text, attachment: attachment)",
+        "                                        }",
+        "                                        |> ignoreValues)",
+        "                                    }"
+      ]
+    ],
+    [
+      1296,
+      [],
+      [
+        "                                    ayuGramAttachmentData = attachmentData"
+      ]
+    ],
+    [
+      1211,
+      [
+        "                            var content: NotificationContent = NotificationContent(isLockedMessage: isLockedMessage)"
+      ],
+      [
+        "                            var content: NotificationContent = NotificationContent(sgStatus: sgStatus, isLockedMessage: isLockedMessage, isMentionOrReply: isMentionOrReply, chatId: chatId)",
+        "                            content.isPinned = sgIsPinnedNotification(payload: payloadJson, aps: aps)"
+      ]
+    ],
+    [
+      1160,
+      [
+        "                                action = .poll(peerId: peerId, content: NotificationContent(isLockedMessage: nil), messageId: nil, reportDelivery: false, enableInlineEmoji: false)"
+      ],
+      [
+        "                                action = .poll(peerId: peerId, content: NotificationContent(sgStatus: sgStatus, isLockedMessage: nil, isEmpty: true, isMentionOrReply: isMentionOrReply, chatId: chatId), messageId: nil, reportDelivery: false, enableInlineEmoji: false)"
+      ]
+    ],
+    [
+      1027,
+      [],
+      [
+        "                    var ayuGramAttachmentData: Data?"
+      ]
+    ],
+    [
+      1020,
+      [],
+      [
+        "                    let isMentionOrReply: Bool = payloadJson[\"mention\"] as? String == \"1\"",
+        "                    var chatId: Int64? = nil",
+        "                    if let chatIdString = payloadJson[\"chat_id\"] as? String {",
+        "                        chatId = Int64(chatIdString)",
+        "                    }"
+      ]
+    ],
+    [
+      1014,
+      [
+        "                        let content = NotificationContent(isLockedMessage: nil)"
+      ],
+      [
+        "                        let content = NotificationContent(sgStatus: sgStatus, isLockedMessage: nil)"
+      ]
+    ],
+    [
+      1005,
+      [
+        "                        let content = NotificationContent(isLockedMessage: nil)"
+      ],
+      [
+        "                        let content = NotificationContent(sgStatus: sgStatus, isLockedMessage: nil)"
+      ]
+    ],
+    [
+      996,
+      [
+        "                        let content = NotificationContent(isLockedMessage: nil)"
+      ],
+      [
+        "                        let content = NotificationContent(sgStatus: sgStatus, isLockedMessage: nil)"
+      ]
+    ],
+    [
+      987,
+      [
+        "                        let content = NotificationContent(isLockedMessage: nil)"
+      ],
+      [
+        "                        let content = NotificationContent(sgStatus: sgStatus, isLockedMessage: nil)"
+      ]
+    ],
+    [
+      956,
+      [
+        "                    let content = NotificationContent(isLockedMessage: nil)"
+      ],
+      [
+        "                    let content = NotificationContent(sgStatus: sgStatus, isLockedMessage: nil)"
+      ]
+    ],
+    [
+      934,
+      [
+        "                let content = NotificationContent(isLockedMessage: nil)"
+      ],
+      [
+        "                let content = NotificationContent(sgStatus: sgStatus, isLockedMessage: nil)"
+      ]
+    ],
+    [
+      923,
+      [],
+      [
+        "            let sgStatus = sharedData.entries[ApplicationSpecificSharedDataKeys.sgStatus]?.get(SGStatus.self) ?? SGStatus.default"
+      ]
+    ],
+    [
+      890,
+      [
+        "                SharedDataKeys.loggingSettings"
+      ],
+      [
+        "                SharedDataKeys.loggingSettings,",
+        "                ApplicationSpecificSharedDataKeys.sgStatus"
+      ]
+    ],
+    [
+      757,
+      [],
+      [
+        "// MARK: AyuGram",
+        "/// Notifications that carry a message's own text or media. Self-destructing media,",
+        "/// hidden previews and service events are left out.",
+        "private func ayuGramIsMessageNotification(locKey: String) -> Bool {",
+        "    guard locKey.hasPrefix(\"MESSAGE_\") || locKey.hasPrefix(\"CHAT_MESSAGE_\") || locKey.hasPrefix(\"CHANNEL_MESSAGE_\") else {",
+        "        return false",
+        "    }",
+        "    if locKey.hasSuffix(\"_SECRET\") || locKey.hasSuffix(\"_NOTEXT\") {",
+        "        return false",
+        "    }",
+        "    return ![\"MESSAGE_SCREENSHOT\", \"MESSAGE_MUTED\", \"MESSAGE_DELETED\"].contains(locKey)",
+        "}",
+        ""
+      ]
+    ],
+    [
+      727,
+      [
+        ""
+      ],
+      [
+        "        ",
+        "        // MARK: Swiftgram",
+        "        if (self.isEmpty || self.forceIsEmpty) && LEGACY_NOTIFICATIONS_FIX {",
+        "            content.title = \" \"",
+        "            content.threadIdentifier = \"empty-notification\"",
+        "            if #available(iOSApplicationExtension 15.0, iOS 15.0, *) {",
+        "                content.interruptionLevel = .passive",
+        "                content.relevanceScore = 0.0",
+        "            }",
+        "        }",
+        "        ",
+        "        if self.forceIsSilent {",
+        "            content.sound = nil",
+        "        }"
+      ]
+    ],
+    [
+      612,
+      [
+        "        let names = NotificationNames(title: self.title, senderName: self.sender?.name, silent: self.silent, recipientAccountName: self.recipientAccountName)"
+      ],
+      [
+        "        let names = NotificationNames(title: self.title, senderName: self.sender?.name, silent: self.silent || self.forceIsSilent, recipientAccountName: self.recipientAccountName)"
+      ]
+    ],
+    [
+      611,
+      [],
+      [
+        "        // MARK: Swiftgram",
+        "        #if DEBUG",
+        "        print(\"body:\\(content.body) silent:\\(self.silent) isMentionOrReply:\\(self.isMentionOrReply) MENTION_AND_REPLY_ACTION:\\(MENTION_AND_REPLY_ACTION) isPinned:\\(self.isPinned) PINNED_MESSAGE_ACTION:\\(PINNED_MESSAGE_ACTION)\" +  \" forceIsEmpty:\\(self.forceIsEmpty) forceIsSilent:\\(self.forceIsSilent)\")",
+        "        #endif",
+        "        if self.forceIsEmpty && !LEGACY_NOTIFICATIONS_FIX {",
+        "            return UNNotificationContent()",
+        "        }"
+      ]
+    ],
+    [
+      547,
+      [],
+      [
+        "        string += \" isEmpty: \\(self.isEmpty),\\n\"",
+        "        string += \" chatId: \\(String(describing: self.chatId)),\\n\"",
+        "        string += \" isMentionOrReply: \\(self.isMentionOrReply),\\n\"",
+        "        string += \" isPinned: \\(self.isPinned),\\n\"",
+        "        string += \" forceIsEmpty: \\(self.forceIsEmpty),\\n\"",
+        "        string += \" forceIsSilent: \\(self.forceIsSilent),\\n\"",
+        "        string += \" sgStatus: \\(self.sgStatus.status),\\n\""
+      ]
+    ],
+    [
+      531,
+      [],
+      [
+        "        self.isEmpty = isEmpty",
+        "        self.isMentionOrReply = isMentionOrReply",
+        "        self.chatId = chatId"
+      ]
+    ],
+    [
+      529,
+      [
+        "    init(isLockedMessage: String?) {"
+      ],
+      [
+        "    init(sgStatus: SGStatus, isLockedMessage: String?, isEmpty: Bool = false, isMentionOrReply: Bool = false, chatId: Int64? = nil) {",
+        "        self.sgStatus = sgStatus"
+      ]
+    ],
+    [
+      516,
+      [],
+      [
+        "    // MARK: Swiftgram",
+        "    var isEmpty: Bool",
+        "    var isMentionOrReply: Bool",
+        "    var isPinned: Bool = false",
+        "    let chatId: Int64?",
+        "    let sgStatus: SGStatus"
+      ]
+    ],
+    [
+      25,
+      [],
+      [
+        "private let groupUserDefaults: UserDefaults? = UserDefaults(suiteName: sgAppGroupIdentifier())",
+        "private let LEGACY_NOTIFICATIONS_FIX: Bool = groupUserDefaults?.bool(forKey: \"legacyNotificationsFix\") ?? false",
+        "private var PINNED_MESSAGE_ACTION: String {",
+        "    return groupUserDefaults?.string(forKey: \"pinnedMessageNotifications\") ?? \"default\"",
+        "}",
+        "private var PINNED_MESSAGE_ACTION_EXCEPTIONS: [String: String] {",
+        "    return (groupUserDefaults?.dictionary(forKey: \"pinnedMessageNotificationsExceptions\") as? [String: String]) ?? [:]",
+        "}",
+        "private var MENTION_AND_REPLY_ACTION: String {",
+        "    return groupUserDefaults?.string(forKey: \"mentionsAndRepliesNotifications\") ?? \"default\"",
+        "}",
+        "private var MENTION_AND_REPLY_ACTION_EXCEPTIONS: [String: String] {",
+        "    return (groupUserDefaults?.dictionary(forKey: \"mentionsAndRepliesNotificationsExceptions\") as? [String: String]) ?? [:]",
+        "}",
+        "",
+        "private func sgIsPinnedNotification(payload: [String: Any], aps: [String: Any]) -> Bool {",
+        "    var locKeys: [String] = []",
+        "    if let locKey = payload[\"loc-key\"] as? String {",
+        "        locKeys.append(locKey)",
+        "    }",
+        "    if let alert = aps[\"alert\"] as? [String: Any], let locKey = alert[\"loc-key\"] as? String {",
+        "        locKeys.append(locKey)",
+        "    }",
+        "    return locKeys.contains(where: { $0.hasPrefix(\"PINNED_\") || $0.contains(\"_PINNED_\") })",
+        "}",
+        ""
+      ]
+    ],
+    [
+      0,
+      [],
+      [
+        "import SGAppGroupIdentifier"
+      ]
+    ]
+  ],
+  "submodules/ContactListUI/Sources/ContactsSearchContainerNode.swift": [
+    [
+      574,
+      [
+        "                                entries.append(.peer(index: index, theme: themeAndStrings.0, strings: themeAndStrings.1, peer: .peer(peer: peer.peer, isGlobal: true, participantCount: peer.subscribers), presence: nil, group: .global, enabled: enabled, requiresPremiumForMessaging: requiresPremiumForMessaging, displayCallIcons: displayCallIcons, highlightQuery: highlightQuery))"
+      ],
+      [
+        "                                let group: ContactListSearchGroup = ayuGramFakeNumberHolderText(peer: peer.peer, query: query, locale: themeAndStrings.1.baseLanguageCode).map { .ayuFake($0) } ?? .global",
+        "                                entries.append(.peer(index: index, theme: themeAndStrings.0, strings: themeAndStrings.1, peer: .peer(peer: peer.peer, isGlobal: true, participantCount: peer.subscribers), presence: nil, group: group, enabled: enabled, requiresPremiumForMessaging: requiresPremiumForMessaging, displayCallIcons: displayCallIcons, highlightQuery: highlightQuery))"
+      ]
+    ],
+    [
+      367,
+      [
+        "                        |> map { ($0.0, $0.1) }"
+      ],
+      [
+        "                        |> mapToSignal { result -> Signal<([FoundPeer], [FoundPeer])?, NoError> in",
+        "                            return ayuGramFakeNumberHolderPeer(engine: context.engine, query: query)",
+        "                            |> map { fakeHolder -> ([FoundPeer], [FoundPeer])? in",
+        "                                guard let fakeHolder, !result.0.contains(where: { $0.peer.id == fakeHolder.id }), !result.1.contains(where: { $0.peer.id == fakeHolder.id }) else {",
+        "                                    return (result.0, result.1)",
+        "                                }",
+        "                                return (result.0, result.1 + [FoundPeer(peer: fakeHolder, subscribers: nil)])",
+        "                            }",
+        "                        }"
+      ]
+    ],
+    [
+      162,
+      [],
+      [
+        "                    case let .ayuFake(text):",
+        "                        header = ChatListSearchItemHeader(type: .globalPeers, theme: theme, strings: strings, actionTitle: nil, action: nil)",
+        "                        status = .custom(string: NSAttributedString(string: text, font: Font.regular(13.0), textColor: theme.list.itemDestructiveColor), multiline: false, isActive: false, icon: nil)"
+      ]
+    ],
+    [
+      25,
+      [],
+      [
+        "    case ayuFake(String)"
+      ]
+    ],
+    [
+      21,
+      [
+        "private enum ContactListSearchGroup {"
+      ],
+      [
+        "private enum ContactListSearchGroup: Equatable {"
+      ]
+    ],
+    [
+      20,
+      [],
+      [
+        "import AyuGramProfileExtras"
+      ]
+    ]
+  ],
+  "submodules/Postbox/Sources/Postbox.swift": [
+    [
+      6297,
+      [],
+      [
+        "",
+        "",
+        "// MARK: Swiftgram",
+        "extension PostboxImpl {",
+        "    func searchLocalPeerId(query: String) -> PeerId? {",
+        "        var result: PeerId? = nil",
+        "        let minus100Prefix = \"-100\"",
+        "        var query = query",
+        "        if query.hasPrefix(minus100Prefix) {",
+        "            query = String(query.dropFirst(minus100Prefix.count))",
+        "        }",
+        "        guard let queryInt64 = Int64(query) else { return nil }",
+        "        let possiblePeerId = PeerId(queryInt64)",
+        "        ",
+        "        ",
+        "        if self.cachedPeerDataTable.get(possiblePeerId) != nil {",
+        "            #if DEBUG",
+        "            print(\"Found peer \\(queryInt64) in cachedPeerDataTable\")",
+        "            #endif",
+        "            return possiblePeerId",
+        "        }",
+        "        ",
+        "        if self.peerTable.get(possiblePeerId) != nil {",
+        "            #if DEBUG",
+        "            print(\"Found peer \\(queryInt64) in peerTable\")",
+        "            #endif",
+        "            return possiblePeerId",
+        "        }",
+        "        ",
+        "        self.valueBox.scanInt64(self.chatListIndexTable.table, keys: { key in",
+        "            let peerId = PeerId(key)",
+        "            let peerIdInt64 = peerId.id._internalGetInt64Value()",
+        "            if queryInt64 == peerIdInt64 /* /* For basic groups */ || abs(queryInt64) == peerIdInt64 */ {",
+        "                #if DEBUG",
+        "                print(\"Found peer \\(queryInt64) in chatListIndexTable\")",
+        "                #endif",
+        "                result = peerId",
+        "                return false",
+        "            }",
+        "            return true",
+        "        })",
+        "        ",
+        "        return result",
+        "    }",
+        "}"
+      ]
+    ],
+    [
+      4781,
+      [],
+      [
+        "        // MARK: Swiftgram",
+        "        if let peerId = self.searchLocalPeerId(query: query) {",
+        "            chatPeerIds.append(peerId)",
+        "        }",
+        "        //"
+      ]
+    ],
+    [
+      3461,
+      [],
+      [
+        "        if let ids = self.getPreferencesEntry(key: Transaction.ayuLocalRootPinsKey)?.get(AyuLocalPinnedChats.self)?.ids {",
+        "            // Prune deleted/archived chats and restore local ranks after server updates.",
+        "            let activeIds = ids.filter { self.getPeerChatListInclusion(PeerId($0)).groupId == .root }",
+        "            if activeIds != ids {",
+        "                self.setPreferencesEntry(key: Transaction.ayuLocalRootPinsKey, value: PreferencesEntry(AyuLocalPinnedChats(ids: activeIds)))",
+        "            }",
+        "            self.setPinnedItemIds(groupId: .root, itemIds: activeIds.map { .peer(PeerId($0)) })",
+        "        }"
+      ]
+    ],
+    [
+      3184,
+      [
+        "                        resultIds.append(contentsOf:  self.messageHistoryTable.applyInteractiveMaxReadIndex(postbox: self, messageIndex: item.index, operationsByPeerId: &self.currentOperationsByPeerId, updatedPeerReadStateOperations: &self.currentUpdatedSynchronizeReadStateOperations))"
+      ],
+      [
+        "                        resultIds.append(contentsOf:  self.messageHistoryTable.applyInteractiveMaxReadIndex(postbox: self, messageIndex: item.index, operationsByPeerId: &self.currentOperationsByPeerId, updatedPeerReadStateOperations: &self.currentUpdatedSynchronizeReadStateOperations, synchronize: synchronize))"
+      ]
+    ],
+    [
+      3179,
+      [
+        "        var resultIds = self.messageHistoryTable.applyInteractiveMaxReadIndex(postbox: self, messageIndex: messageIndex, operationsByPeerId: &self.currentOperationsByPeerId, updatedPeerReadStateOperations: &self.currentUpdatedSynchronizeReadStateOperations)"
+      ],
+      [
+        "        var resultIds = self.messageHistoryTable.applyInteractiveMaxReadIndex(postbox: self, messageIndex: messageIndex, operationsByPeerId: &self.currentOperationsByPeerId, updatedPeerReadStateOperations: &self.currentUpdatedSynchronizeReadStateOperations, synchronize: synchronize)"
+      ]
+    ],
+    [
+      3172,
+      [
+        "                    let _ = self.messageHistoryTable.applyInteractiveMaxReadIndex(postbox: self, messageIndex: topMessage.index, operationsByPeerId: &self.currentOperationsByPeerId, updatedPeerReadStateOperations: &self.currentUpdatedSynchronizeReadStateOperations)"
+      ],
+      [
+        "                    let _ = self.messageHistoryTable.applyInteractiveMaxReadIndex(postbox: self, messageIndex: topMessage.index, operationsByPeerId: &self.currentOperationsByPeerId, updatedPeerReadStateOperations: &self.currentUpdatedSynchronizeReadStateOperations, synchronize: synchronize)"
+      ]
+    ],
+    [
+      3166,
+      [
+        "    fileprivate func applyInteractiveReadMaxIndex(messageIndex: MessageIndex) -> [MessageId] {"
+      ],
+      [
+        "    fileprivate func applyInteractiveReadMaxIndex(messageIndex: MessageIndex, synchronize: Bool) -> [MessageId] {"
+      ]
+    ],
+    [
+      3099,
+      [
+        "    fileprivate func withAllMessages(peerId: PeerId, namespace: MessageId.Namespace?, _ f: (Message) -> Bool) {",
+        "        for index in self.messageHistoryTable.allMessageIndices(peerId: peerId, namespace: namespace) {"
+      ],
+      [
+        "    fileprivate func withAllMessages(peerId: PeerId, namespace: MessageId.Namespace?, reversed: Bool = false, _ f: (Message) -> Bool) {",
+        "        var indexes = self.messageHistoryTable.allMessageIndices(peerId: peerId, namespace: namespace)",
+        "        if reversed { indexes.reverse() }",
+        "        for index in indexes {"
+      ]
+    ],
+    [
+      1110,
+      [
+        "    public func setPinnedItemIds(groupId: PeerGroupId, itemIds: [PinnedItemId]) {"
+      ],
+      [
+        "    public func setPinnedItemIds(groupId: PeerGroupId, itemIds: [PinnedItemId], fromServer: Bool = false) {",
+        "        if groupId == .root, ayuHasLocalRootPins {",
+        "            if fromServer { return }",
+        "            let ids = itemIds.map { item -> Int64 in",
+        "                switch item { case let .peer(peerId): return peerId.toInt64() }",
+        "            }",
+        "            setPreferencesEntry(key: Self.ayuLocalRootPinsKey, value: PreferencesEntry(AyuLocalPinnedChats(ids: ids)))",
+        "        }"
+      ]
+    ],
+    [
+      1102,
+      [],
+      [
+        "        if groupId == .root, let ids = getPreferencesEntry(key: Self.ayuLocalRootPinsKey)?.get(AyuLocalPinnedChats.self)?.ids {",
+        "            return ids.map { .peer(PeerId($0)) }",
+        "        }"
+      ]
+    ],
+    [
+      1101,
+      [],
+      [
+        "    public static let ayuLocalRootPinsKey = ValueBoxKey(\"ayu.local-root-pins.v1\")",
+        "    public var ayuHasLocalRootPins: Bool {",
+        "        getPreferencesEntry(key: Self.ayuLocalRootPinsKey)?.get(AyuLocalPinnedChats.self)?.ids != nil",
+        "    }",
+        "    public func ayuEnableLocalRootPins() {",
+        "        if !ayuHasLocalRootPins {",
+        "            let ids = getPinnedItemIds(groupId: .root).map { item -> Int64 in",
+        "                switch item { case let .peer(peerId): return peerId.toInt64() }",
+        "            }",
+        "            setPreferencesEntry(key: Self.ayuLocalRootPinsKey, value: PreferencesEntry(AyuLocalPinnedChats(ids: ids)))",
+        "        }",
+        "    }"
+      ]
+    ],
+    [
+      427,
+      [
+        "            return postbox.applyInteractiveReadMaxIndex(messageIndex: messageIndex)"
+      ],
+      [
+        "            return postbox.applyInteractiveReadMaxIndex(messageIndex: messageIndex, synchronize: synchronize)"
+      ]
+    ],
+    [
+      424,
+      [
+        "    public func applyInteractiveReadMaxIndex(_ messageIndex: MessageIndex) -> [MessageId] {"
+      ],
+      [
+        "    public func applyInteractiveReadMaxIndex(_ messageIndex: MessageIndex, synchronize: Bool = true) -> [MessageId] {"
+      ]
+    ],
+    [
+      223,
+      [
+        "    public func withAllMessages(peerId: PeerId, namespace: MessageId.Namespace? = nil, _ f: (Message) -> Bool) {",
+        "        self.postbox?.withAllMessages(peerId: peerId, namespace: namespace, f)"
+      ],
+      [
+        "    public func withAllMessages(peerId: PeerId, namespace: MessageId.Namespace? = nil, reversed: Bool = false, _ f: (Message) -> Bool) {",
+        "        self.postbox?.withAllMessages(peerId: peerId, namespace: namespace, reversed: reversed, f)"
+      ]
+    ]
+  ],
+  "submodules/TelegramCore/Sources/TelegramEngine/Messages/TelegramEngineMessages.swift": [
+    [
+      2480,
+      [],
+      [
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "// MARK: Swiftgram",
+        "private func sgWrappedTranslateSingle(",
+        "    text: String,",
+        "    toLang: String,",
+        "    `default`: Signal<(String, [MessageTextEntity])?, TranslationError>",
+        ") -> Signal<(String, [MessageTextEntity])?, TranslationError> {",
+        "    if SGSimpleSettings.shared.translationBackend == SGSimpleSettings.TranslationBackend.gtranslate.rawValue {",
+        "        return gtranslate(text, toLang)",
+        "            |> map { ($0, []) }",
+        "            |> mapError { _ in .generic }",
+        "    }",
+        "",
+        "    return `default`",
+        "        |> `catch` { originalError in",
+        "            gtranslate(text, toLang)",
+        "                |> map { ($0, []) }",
+        "                |> mapError { _ in originalError }",
+        "        }",
+        "}",
+        "",
+        "private func sgWrappedTranslateMultiple(",
+        "    texts: [(String, [MessageTextEntity])],",
+        "    toLang: String,",
+        "    `default`: Signal<[(String, [MessageTextEntity])], TranslationError>",
+        ") -> Signal<[(String, [MessageTextEntity])], TranslationError> {",
+        "    if SGSimpleSettings.shared.translationBackend == SGSimpleSettings.TranslationBackend.gtranslate.rawValue {",
+        "        let translatedSignals: [Signal<(String, [MessageTextEntity]), TranslationError>] = texts.map { (text, _) in",
+        "            gtranslate(text, toLang)",
+        "                |> map { ($0, []) }",
+        "                |> mapError { _ in .generic }",
+        "        }",
+        "        return combineLatest(translatedSignals)",
+        "    }",
+        "",
+        "    return `default`",
+        "        |> `catch` { originalError in",
+        "            let translatedSignals: [Signal<(String, [MessageTextEntity]), TranslationError>] = texts.map { (text, _) in",
+        "                gtranslate(text, toLang)",
+        "                    |> map { ($0, []) }",
+        "                    |> mapError { _ in originalError }",
+        "            }",
+        "            return combineLatest(translatedSignals)",
+        "        }",
+        "}"
+      ]
+    ],
+    [
+      2296,
+      [
+        "            return _internal_composeAIMessage(account: self.account, text: text, mode: mode)"
+      ],
+      [
+        "            let base = _internal_composeAIMessage(account: self.account, text: text, mode: mode)",
+        "            guard case let .translate(toLanguage, _, _) = mode, case let .plain(plainText, _) = text, !plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {",
+        "                return base",
+        "            }",
+        "            let google: Signal<TelegramAIComposeMessageResult, TelegramAIComposeMessageError> = gtranslate(plainText, toLanguage)",
+        "            |> map { translated -> TelegramAIComposeMessageResult in",
+        "                return TelegramAIComposeMessageResult(text: .plain(text: translated, entities: []), diffRanges: [])",
+        "            }",
+        "            |> mapError { _ -> TelegramAIComposeMessageError in",
+        "                return .generic",
+        "            }",
+        "            if SGSimpleSettings.shared.translationBackend == SGSimpleSettings.TranslationBackend.gtranslate.rawValue {",
+        "                return google",
+        "            }",
+        "            return base",
+        "            |> `catch` { error -> Signal<TelegramAIComposeMessageResult, TelegramAIComposeMessageError> in",
+        "                return google",
+        "                |> mapError { _ -> TelegramAIComposeMessageError in",
+        "                    return error",
+        "                }",
+        "            }"
+      ]
+    ],
+    [
+      2035,
+      [],
+      [
+        "            // MARK: Swiftgram",
+        "            if SGSimpleSettings.shared.isStealthModeEnabled {",
+        "                return .never()",
+        "            }"
+      ]
+    ],
+    [
+      990,
+      [],
+      [
+        "",
+        "        // MARK: Swiftgram",
+        "        public func translateMessagesViaText(messagesDict: [EngineMessage.Id: String], fromLang: String?, toLang: String, generateEntitiesFunction: @escaping (String) -> [MessageTextEntity], enableLocalIfPossible: Bool) -> Signal<Never, TranslationError> {",
+        "            return _internal_translateMessagesViaText(account: self.account, messagesDict: messagesDict, fromLang: fromLang, toLang: toLang, enableLocalIfPossible: enableLocalIfPossible, generateEntitiesFunction: generateEntitiesFunction)",
+        "        }"
+      ]
+    ],
+    [
+      965,
+      [
+        "            return _internal_translateTexts(network: self.account.network, texts: texts, toLang: toLang, tone: tone)"
+      ],
+      [
+        "            return sgWrappedTranslateMultiple(texts: texts,toLang: toLang, default: _internal_translateTexts(network: self.account.network, texts: texts, toLang: toLang, tone: tone))"
+      ]
+    ],
+    [
+      922,
+      [
+        "                return _internal_translate(network: self.account.network, text: text, toLang: toLang, entities: entities, tone: tone)"
+      ],
+      [
+        "                return sgWrappedTranslateSingle(text: text, toLang: toLang, default: _internal_translate(network: self.account.network, text: text, toLang: toLang, entities: entities, tone: tone))"
+      ]
+    ],
+    [
+      919,
+      [
+        "                    return _internal_translate(network: self.account.network, text: text, toLang: toLang, entities: entities, tone: tone, peer: inputPeer, messageId: messageId.id)"
+      ],
+      [
+        "                    return sgWrappedTranslateSingle(text: text, toLang: toLang, default: _internal_translate(network: self.account.network, text: text, toLang: toLang, entities: entities, tone: tone, peer: inputPeer, messageId: messageId.id))"
+      ]
+    ],
+    [
+      679,
+      [
+        "        public func requestChatContextResults(botId: PeerId, peerId: PeerId, query: String, location: Signal<(Double, Double)?, NoError> = .single(nil), offset: String, incompleteResults: Bool = false, staleCachedResults: Bool = false) -> Signal<RequestChatContextResultsResult?, RequestChatContextResultsError> {",
+        "            return _internal_requestChatContextResults(account: self.account, botId: botId, peerId: peerId, query: query, location: location, offset: offset, incompleteResults: incompleteResults, staleCachedResults: staleCachedResults)"
+      ],
+      [
+        "        public func requestChatContextResults(IQTP: Bool = false, botId: PeerId, peerId: PeerId, query: String, location: Signal<(Double, Double)?, NoError> = .single(nil), offset: String, incompleteResults: Bool = false, staleCachedResults: Bool = false) -> Signal<RequestChatContextResultsResult?, RequestChatContextResultsError> {",
+        "            return _internal_requestChatContextResults(IQTP: IQTP, account: self.account, botId: botId, peerId: peerId, query: query, location: location, offset: offset, incompleteResults: incompleteResults, staleCachedResults: staleCachedResults)"
+      ]
+    ],
+    [
+      289,
+      [],
+      [
+        "            // TODO(swiftgram): Try to fallback on error when searching. RX is hard...",
+        "            |> mapToSignal { result -> Signal<(SearchMessagesResult, SearchMessagesState), NoError> in",
+        "                if (result.0.totalCount > 0) {",
+        "                    return .single(result)",
+        "                }",
+        "                return _internal_searchMessages(account: self.account, location: location, query: query, state: state, centerId: centerId, limit: limit, forceLocal: true)",
+        "            }"
+      ]
+    ],
+    [
+      242,
+      [],
+      [
+        "        /// Explicit user action: Telegram readHistory is cumulative up to this ID.",
+        "        public func ayuReportRead(messageId: MessageId, threadId: Int64? = nil) -> Signal<Bool, NoError> {",
+        "            return _internal_ayuReportRead(account: self.account, messageId: messageId, threadId: threadId)",
+        "        }",
+        "",
+        "        /// Explicit content-view receipt; intentionally starts the native expiry.",
+        "        public func ayuReportContentViewed(messageId: MessageId) -> Signal<Bool, NoError> {",
+        "            return _internal_ayuReportContentViewed(account: self.account, messageId: messageId)",
+        "        }",
+        "",
+        "        /// AyuGram chat export: one page of the peer's server history, newest first, older than",
+        "        /// `offsetId` (0 = newest). Nil on failure, empty at the start of the chat.",
+        "        public func ayuExportHistoryPage(peerId: EnginePeer.Id, offsetId: Int32, limit: Int32 = 100) -> Signal<(messages: [EngineMessage], totalCount: Int)?, NoError> {",
+        "            return _internal_ayuExportHistoryPage(account: self.account, peerId: peerId, offsetId: offsetId, limit: limit)",
+        "            |> map { result -> (messages: [EngineMessage], totalCount: Int)? in",
+        "                guard let result = result else {",
+        "                    return nil",
+        "                }",
+        "                return (messages: result.messages.map(EngineMessage.init), totalCount: result.totalCount)",
+        "            }",
+        "        }",
+        ""
+      ]
+    ],
+    [
+      0,
+      [],
+      [
+        "import SGGTranslate",
+        "import SGSimpleSettings"
+      ]
+    ]
+  ],
+  "submodules/TelegramUI/Sources/Chat/ChatControllerLoadDisplayNode.swift": [
+    [
+      1987,
+      [
+        "                strongSelf.forwardMessages(messageIds: forwardMessageIds)"
+      ],
+      [
+        "                // MARK: Swiftgram",
+        "                if let mode = mode {",
+        "                    switch (mode) {",
+        "                        case \"forwardMessagesToCloudWithNoNamesAndOpen\":",
+        "                            strongSelf.forwardMessagesToCloud(messageIds: forwardMessageIds, removeNames: true, openCloud: true)",
+        "                        case \"forwardMessagesToCloud\":",
+        "                            strongSelf.forwardMessagesToCloud(messageIds: forwardMessageIds, removeNames: false, openCloud: false)",
+        "                        case \"forwardMessagesWithNoNames\":",
+        "                            strongSelf.forwardMessages(forceHideNames: true, messageIds: forwardMessageIds, options: ChatInterfaceForwardOptionsState(hideNames: true, hideCaptions: false, unhideNamesOnCaptionChange: false))",
+        "                        default:",
+        "                            strongSelf.forwardMessages(messageIds: forwardMessageIds)",
+        "                    }",
+        "                } else {",
+        "                    strongSelf.forwardMessages(messageIds: forwardMessageIds)",
+        "                }",
+        ""
+      ]
+    ],
+    [
+      1979,
+      [
+        "        }, forwardMessages: { [weak self] messages in"
+      ],
+      [
+        "        }, forwardMessages: { [weak self] messages, mode in"
+      ]
+    ],
+    [
+      1969,
+      [
+        "                    strongSelf.forwardMessages(messageIds: forwardMessageIds)"
+      ],
+      [
+        "                    // MARK: Swiftgram",
+        "                    if let mode = mode {",
+        "                        switch (mode) {",
+        "                        case \"toCloud\":",
+        "                            strongSelf.forwardMessagesToCloud(messageIds: forwardMessageIds, removeNames: false, openCloud: false, resetCurrent: true)",
+        "                        case \"hideNames\":",
+        "                            strongSelf.forwardMessages(forceHideNames: true, messageIds: forwardMessageIds, options: ChatInterfaceForwardOptionsState(hideNames: true, hideCaptions: false, unhideNamesOnCaptionChange: false))",
+        "                        default:",
+        "                            strongSelf.forwardMessages(messageIds: forwardMessageIds)",
+        "                        }",
+        "                    } else {",
+        "                        strongSelf.forwardMessages(messageIds: forwardMessageIds)",
+        "                    }"
+      ]
+    ],
+    [
+      1964,
+      [
+        "        }, forwardSelectedMessages: { [weak self] in"
+      ],
+      [
+        "        }, forwardSelectedMessages: { [weak self] mode in"
+      ]
+    ],
+    [
+      1489,
+      [],
+      [
+        "                                        ",
+        "                                        if AyuGramSettings.shared.snapshot.suppressRead {",
+        "                                            let context = strongSelf.context",
+        "                                            let threadId = strongSelf.chatLocation.threadId",
+        "                                            Queue.mainQueue().after(0.5) {",
+        "                                                context.account.viewTracker.updateMarkReactionsAndVotesSeenForMessageIds(messageIds: Set([messageId]))",
+        "                                            }",
+        "                                            Queue.mainQueue().after(2.5) {",
+        "                                                let _ = context.engine.messages.earliestUnseenPersonalReactionMessage(peerId: peerId, threadId: threadId).startStandalone()",
+        "                                            }",
+        "                                        }"
+      ]
+    ],
+    [
+      1422,
+      [
+        "                                    strongSelf.navigateToMessage(from: nil, to: .id(messageId, NavigateToMessageParams(timestamp: nil, quote: nil)))"
+      ],
+      [
+        "                                    if AyuGramSettings.shared.snapshot.suppressRead {",
+        "                                        let context = strongSelf.context",
+        "                                        let threadId = strongSelf.chatLocation.threadId",
+        "                                        strongSelf.navigateToMessage(from: nil, to: .id(messageId, NavigateToMessageParams(timestamp: nil, quote: nil)), completion: {",
+        "                                            context.account.viewTracker.updateMarkMentionsSeenForMessageIds(messageIds: Set([messageId]))",
+        "                                            Queue.mainQueue().after(2.0) {",
+        "                                                let _ = context.engine.messages.earliestUnseenPersonalMentionMessage(peerId: peerId, threadId: threadId).startStandalone()",
+        "                                            }",
+        "                                        })",
+        "                                    } else {",
+        "                                        strongSelf.navigateToMessage(from: nil, to: .id(messageId, NavigateToMessageParams(timestamp: nil, quote: nil)))",
+        "                                    }"
+      ]
+    ],
+    [
+      910,
+      [],
+      [
+        "            self.ayuSendActionToken += 1",
+        "            var ayuGhostSchedule = AyuGramSettings.shared.extra.scheduleInGhost && AyuGramSettings.shared.snapshot.ghostMode",
+        "            if case .scheduledMessages = self.presentationInterfaceState.subject {",
+        "                ayuGhostSchedule = false",
+        "            }",
+        "            if ayuGhostSchedule {",
+        "                let token = self.ayuSendActionToken",
+        "                Queue.mainQueue().after(0.3, { [weak self] in",
+        "                    guard let self, self.ayuSendActionToken == token, self.layoutActionOnViewTransitionAction != nil else {",
+        "                        return",
+        "                    }",
+        "                    self.layoutActionOnViewTransitionAction = nil",
+        "                    self.chatDisplayNode.historyNode.layoutActionOnViewTransition = nil",
+        "                    f()",
+        "                })",
+        "            }"
+      ]
+    ],
+    [
+      0,
+      [],
+      [
+        "import SGSimpleSettings"
+      ]
+    ]
+  ]
+}
+REVIEWED.update({
+  "Telegram/NotificationService/Sources/NotificationService.swift": [
+    "81e8c20bd27eaf961b6d0f57e579ee5b2a9f301c",
+    "ed33f19b3056f3ba2fef93c9e5c7df74520a50d2"
+  ],
+  "submodules/ContactListUI/Sources/ContactsSearchContainerNode.swift": [
+    "616022e7990a87f205ef0bc013cb47ed11e250a6",
+    "f35d0e3ba0ff2fdcff8eaa6dc2785d5e8aa936c4"
+  ],
+  "submodules/Postbox/Sources/Postbox.swift": [
+    "b8ecb25ea387080fb111643be4fc3741736f0886",
+    "f16f009289878dce2e2262035e70349a32e2fa4b"
+  ],
+  "submodules/TelegramCore/Sources/TelegramEngine/Messages/TelegramEngineMessages.swift": [
+    "4a1d83f37b32c762ce541a291f7a72b487235c55",
+    "7feca91713dd0f921c592c1fe53338911f510605"
+  ],
+  "submodules/TelegramUI/Sources/Chat/ChatControllerLoadDisplayNode.swift": [
+    "fa02c8936542eaa07ed5d96b45edd5e763afa2db",
+    "bacb57f896e28794fef4e58b8f6855cb38784717"
+  ]
+})
+_batch_eight_transform = transform
+
+def transform(path, local, upstream):
+    if path not in _BATCH_NINE:
+        return _batch_eight_transform(path, local, upstream)
+    lines = upstream.split('\n')
+    for at, old, new in _BATCH_NINE[path]:
+        if lines[at:at+len(old)] != old:
+            raise ValueError(f'Line anchor changed: {path}:{at+1}')
+        lines[at:at+len(old)] = new
+    return '\n'.join(lines)
