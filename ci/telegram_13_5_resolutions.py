@@ -652,3 +652,61 @@ def transform(path, local, upstream):
     for edit in _BATCH_SEVEN[path]:
         upstream = replace(upstream, edit[0], edit[1], n=edit[2] if len(edit) > 2 else 1)
     return upstream
+
+
+# Batch eight: adapt the Apple speech backend to the new on-device transcription architecture.
+# Retain upstream's server entitlement checks and the secret-chat on-device-only path.
+_BATCH_EIGHT = {
+  "submodules/TelegramUI/Components/Chat/ChatMessageInteractiveFileNode/Sources/ChatMessageInteractiveFileNode.swift": [
+    [
+      "import Foundation\n",
+      "import SGSimpleSettings\nimport Foundation\n"
+    ],
+    [
+      "    private func transcribe() {\n",
+      "    // Keep the fork's Apple speech preference without disabling the upstream server trial or secret-chat safeguards.\n    private static func ayuUsesAppleTranscription(context: AccountContext, peerId: EnginePeer.Id) -> Bool {\n        return peerId.namespace != Namespaces.Peer.SecretChat && (context.sharedContext.immediateExperimentalUISettings.localTranscription || SGSimpleSettings.shared.transcriptionBackend == SGSimpleSettings.TranscriptionBackend.apple.rawValue)\n    }\n\n    private func transcribe() {\n"
+    ],
+    [
+      "        if !context.isPremium, case .inProgress = self.audioTranscriptionState {",
+      "        if case .inProgress = self.audioTranscriptionState {"
+    ],
+    [
+      "if transcriptionText == nil && !LocalMessageTranscription.isEnabled(context: context, peerId: message.id.peerId) && !self.serverTranscriptionAllowed() {",
+      "if transcriptionText == nil && !LocalMessageTranscription.isEnabled(context: context, peerId: message.id.peerId) && !Self.ayuUsesAppleTranscription(context: context, peerId: message.id.peerId) && !self.serverTranscriptionAllowed() {"
+    ],
+    [
+      "                if !shouldBeginTranscription, LocalMessageTranscription.makesAnew(",
+      "                if !shouldBeginTranscription, !Self.ayuUsesAppleTranscription(context: context, peerId: message.id.peerId), LocalMessageTranscription.makesAnew("
+    ],
+    [
+      "                if LocalMessageTranscription.isEnabled(context: context, peerId: message.id.peerId) {",
+      "                if LocalMessageTranscription.isEnabled(context: context, peerId: message.id.peerId) && !Self.ayuUsesAppleTranscription(context: context, peerId: message.id.peerId) {"
+    ],
+    [
+      "                } else if context.sharedContext.immediateExperimentalUISettings.localTranscription {\n                    let appLocale = context.sharedContext.currentPresentationData.with { $0 }.strings.baseLanguageCode",
+      "                } else if Self.ayuUsesAppleTranscription(context: context, peerId: message.id.peerId) {\n                    let appLocale = self.arguments?.controllerInteraction.sgGetChatPredictedLang() ?? context.sharedContext.currentPresentationData.with { $0 }.strings.baseLanguageCode"
+    ],
+    [
+      "                    } else if LocalMessageTranscription.isEnabled(context: arguments.context, peerId: arguments.message.id.peerId) {",
+      "                    } else if LocalMessageTranscription.isEnabled(context: arguments.context, peerId: arguments.message.id.peerId) || Self.ayuUsesAppleTranscription(context: arguments.context, peerId: arguments.message.id.peerId) {"
+    ],
+    [
+      "                if LocalMessageTranscription.isLockedByTrialCooldown(context: arguments.context,",
+      "                if !Self.ayuUsesAppleTranscription(context: arguments.context, peerId: arguments.message.id.peerId) && LocalMessageTranscription.isLockedByTrialCooldown(context: arguments.context,"
+    ]
+  ]
+}
+REVIEWED.update({
+  "submodules/TelegramUI/Components/Chat/ChatMessageInteractiveFileNode/Sources/ChatMessageInteractiveFileNode.swift": [
+    "51523233546a27a1c4abd5b29887842c94e07eb6",
+    "879072447d329e0f34259a1ca15172eb67232b71"
+  ]
+})
+_batch_seven_transform = transform
+
+def transform(path, local, upstream):
+    if path not in _BATCH_EIGHT:
+        return _batch_seven_transform(path, local, upstream)
+    for old, new in _BATCH_EIGHT[path]:
+        upstream = replace(upstream, old, new)
+    return upstream
