@@ -33,6 +33,7 @@ struct StickerBubbleView: View {
                     onRequestDownload: onAvatarRequestDownload,
                     onCancelDownload: onAvatarCancelDownload
                 )
+                    .lineLimit(1)
                     .padding(.horizontal, 4)
                 //
             }

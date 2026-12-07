@@ -306,6 +306,7 @@ public final class HorizontalTabsComponent: Component {
     public let isEditing: Bool
     public let layout: Layout
     public let liftWhileSwitching: Bool
+    public let tintsTitles: Bool
     
     public init(
         context: AccountContext?,
@@ -314,7 +315,8 @@ public final class HorizontalTabsComponent: Component {
         selectedTab: Tab.Id?,
         isEditing: Bool,
         layout: Layout = .fill,
-        liftWhileSwitching: Bool = true
+        liftWhileSwitching: Bool = true,
+        tintsTitles: Bool = false
     ) {
         self.context = context
         self.theme = theme
@@ -323,6 +325,7 @@ public final class HorizontalTabsComponent: Component {
         self.isEditing = isEditing
         self.layout = layout
         self.liftWhileSwitching = liftWhileSwitching
+        self.tintsTitles = tintsTitles
     }
     
     public static func ==(lhs: HorizontalTabsComponent, rhs: HorizontalTabsComponent) -> Bool {
@@ -341,7 +344,7 @@ public final class HorizontalTabsComponent: Component {
         if lhs.layout != rhs.layout {
             return false
         }
-        if lhs.liftWhileSwitching != rhs.liftWhileSwitching {
+        if lhs.liftWhileSwitching != rhs.liftWhileSwitching || lhs.tintsTitles != rhs.tintsTitles {
             return false
         }
         return true
@@ -958,7 +961,8 @@ public final class HorizontalTabsComponent: Component {
                         theme: component.theme,
                         tab: tab,
                         isSelected: self.isLegacy ? (tab.id == component.selectedTab) : false,
-                        editing: itemEditing
+                        editing: itemEditing,
+                        tintsTitles: component.tintsTitles
                     )),
                     environment: {},
                     containerSize: CGSize(width: 1000.0, height: sizeHeight - lensInset * 2.0)
@@ -970,7 +974,8 @@ public final class HorizontalTabsComponent: Component {
                         theme: component.theme,
                         tab: tab,
                         isSelected: true,
-                        editing: itemEditing
+                        editing: itemEditing,
+                        tintsTitles: component.tintsTitles
                     )),
                     environment: {},
                     containerSize: CGSize(width: 1000.0, height: sizeHeight - lensInset * 2.0)
@@ -1200,16 +1205,21 @@ private final class ItemComponent: Component {
     let tab: HorizontalTabsComponent.Tab
     let isSelected: Bool
     let editing: Editing?
+    let tintsTitles: Bool
     
-    init(context: AccountContext?, theme: PresentationTheme, tab: HorizontalTabsComponent.Tab, isSelected: Bool, editing: Editing?) {
+    init(context: AccountContext?, theme: PresentationTheme, tab: HorizontalTabsComponent.Tab, isSelected: Bool, editing: Editing?, tintsTitles: Bool) {
         self.context = context
         self.theme = theme
         self.tab = tab
         self.isSelected = isSelected
         self.editing = editing
+        self.tintsTitles = tintsTitles
     }
     
     static func ==(lhs: ItemComponent, rhs: ItemComponent) -> Bool {
+        if lhs.tintsTitles != rhs.tintsTitles {
+            return false
+        }
         if lhs.theme !== rhs.theme {
             return false
         }
@@ -1386,14 +1396,15 @@ private final class ItemComponent: Component {
                 ], range: NSRange(location: 0, length: titleString.length))
                 
                 titleContentSize = titleContent.update(
-                    transition: .immediate,
+                    transition: component.tintsTitles ? transition : .immediate,
                     component: AnyComponent(MultilineTextWithEntitiesComponent(
                         context: component.context,
                         animationCache: component.context?.animationCache,
                         animationRenderer: component.context?.animationRenderer,
                         placeholderColor: titleColor.withMultipliedAlpha(0.1),
                         text: .plain(titleString),
-                        displaysAsynchronously: false
+                        displaysAsynchronously: false,
+                        tintColors: component.tintsTitles ? [titleColor] : nil
                     )),
                     environment: {},
                     containerSize: CGSize(width: 300.0, height: 100.0)

@@ -87,6 +87,7 @@ public final class GlassControlGroupComponent: Component {
     public let minWidth: CGFloat
     public let textHorizontalInset: CGFloat
     public let legacyPlain: Bool
+    public let glassBlurRadius: CGFloat?
 
     public init(
         theme: PresentationTheme,
@@ -95,6 +96,7 @@ public final class GlassControlGroupComponent: Component {
         items: [Item],
         minWidth: CGFloat,
         textHorizontalInset: CGFloat = 10.0,
+        glassBlurRadius: CGFloat? = nil,
         legacyPlain: Bool = false
     ) {
         self.theme = theme
@@ -104,6 +106,7 @@ public final class GlassControlGroupComponent: Component {
         self.minWidth = minWidth
         self.textHorizontalInset = textHorizontalInset
         self.legacyPlain = legacyPlain
+        self.glassBlurRadius = glassBlurRadius
     }
 
     public static func ==(lhs: GlassControlGroupComponent, rhs: GlassControlGroupComponent) -> Bool {
@@ -123,6 +126,9 @@ public final class GlassControlGroupComponent: Component {
             return false
         }
         if lhs.textHorizontalInset != rhs.textHorizontalInset {
+            return false
+        }
+        if lhs.glassBlurRadius != rhs.glassBlurRadius {
             return false
         }
         if lhs.legacyPlain != rhs.legacyPlain {
@@ -338,6 +344,7 @@ public final class GlassControlGroupComponent: Component {
             transition.setFrame(view: self.backgroundView, frame: CGRect(origin: CGPoint(), size: size))
             
             self.lastGlassParams = (size, tintColor, component.theme.overallDarkAppearance)
+            self.backgroundView.nativeBlurRadius = component.glassBlurRadius
             self.backgroundView.update(size: size, cornerRadius: size.height * 0.5, isDark: component.theme.overallDarkAppearance, tintColor: tintColor, isInteractive: !isPlain, isVisible: !self.isGlassHidden && !isPlain, transition: transition)
             self.backgroundView.isUserInteractionEnabled = isInteractive
             

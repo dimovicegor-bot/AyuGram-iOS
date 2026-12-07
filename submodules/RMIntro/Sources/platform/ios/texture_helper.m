@@ -12,6 +12,9 @@
 
 GLuint setup_texture(NSString *fileName, UIColor *color)
 {
+#if TARGET_OS_MACCATALYST
+    return 0;
+#else
     (void)color;
     // The opening page shares the generated main-bundle AyuGram icon.
     // Its logo is complete, so the old animated lightning layer is transparent.
@@ -73,6 +76,7 @@ GLuint setup_texture(NSString *fileName, UIColor *color)
     
     free(spriteData);
     return texName;
+#endif
 }
 
 
