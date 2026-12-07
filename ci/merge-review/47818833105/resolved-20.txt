@@ -1,0 +1,14 @@
+submodules/SettingsUI/Sources/Themes/ThemeSettingsBrightnessItem.swift
+diff --git a/submodules/SettingsUI/Sources/Themes/ThemeSettingsBrightnessItem.swift b/submodules/SettingsUI/Sources/Themes/ThemeSettingsBrightnessItem.swift
+index 39932903995..361b9d9b932 100644
+--- a/submodules/SettingsUI/Sources/Themes/ThemeSettingsBrightnessItem.swift
++++ b/submodules/SettingsUI/Sources/Themes/ThemeSettingsBrightnessItem.swift
+@@ -22,7 +22,7 @@ class ThemeSettingsBrightnessItem: ListViewItem, ItemListItem {
+     
+     init(systemStyle: ItemListSystemStyle = .legacy, theme: PresentationTheme, value: Int32, sectionId: ItemListSectionId, updated: @escaping (Int32) -> Void, accessibilityLabel: String? = nil) {
+         self.accessibilityLabel = accessibilityLabel
+-        self.systemStyle = systemStyle
++        self.systemStyle = systemStyle.resolved
+         self.theme = theme
+         self.value = value
+         self.sectionId = sectionId

@@ -1,0 +1,187 @@
+submodules/Postbox/Sources/Postbox.swift
+diff --git a/submodules/Postbox/Sources/Postbox.swift b/submodules/Postbox/Sources/Postbox.swift
+index f16f0092898..008f55998e1 100644
+--- a/submodules/Postbox/Sources/Postbox.swift
++++ b/submodules/Postbox/Sources/Postbox.swift
+@@ -221,8 +221,8 @@ public final class Transaction {
+         self.postbox?.deleteMessagesInRange(peerId: peerId, namespace: namespace, minId: minId, maxId: maxId, forEachMedia: forEachMedia)
+     }
+     
+-    public func withAllMessages(peerId: PeerId, namespace: MessageId.Namespace? = nil, _ f: (Message) -> Bool) {
+-        self.postbox?.withAllMessages(peerId: peerId, namespace: namespace, f)
++    public func withAllMessages(peerId: PeerId, namespace: MessageId.Namespace? = nil, reversed: Bool = false, _ f: (Message) -> Bool) {
++        self.postbox?.withAllMessages(peerId: peerId, namespace: namespace, reversed: reversed, f)
+     }
+     
+     public func clearHistory(_ peerId: PeerId, threadId: Int64?, minTimestamp: Int32?, maxTimestamp: Int32?, namespaces: MessageIdNamespaces, forEachMedia: ((Media) -> Void)?) {
+@@ -422,10 +422,10 @@ public final class Transaction {
+         self.postbox?.applyOutgoingReadMaxId(messageId)
+     }
+     
+-    public func applyInteractiveReadMaxIndex(_ messageIndex: MessageIndex) -> [MessageId] {
++    public func applyInteractiveReadMaxIndex(_ messageIndex: MessageIndex, synchronize: Bool = true) -> [MessageId] {
+         assert(!self.disposed)
+         if let postbox = self.postbox {
+-            return postbox.applyInteractiveReadMaxIndex(messageIndex: messageIndex)
++            return postbox.applyInteractiveReadMaxIndex(messageIndex: messageIndex, synchronize: synchronize)
+         } else {
+             return []
+         }
+@@ -1099,7 +1099,22 @@ public final class Transaction {
+         self.postbox?.globalNotificationSettingsUpdated()
+     }
+     
++    public static let ayuLocalRootPinsKey = ValueBoxKey("ayu.local-root-pins.v1")
++    public var ayuHasLocalRootPins: Bool {
++        getPreferencesEntry(key: Self.ayuLocalRootPinsKey)?.get(AyuLocalPinnedChats.self)?.ids != nil
++    }
++    public func ayuEnableLocalRootPins() {
++        if !ayuHasLocalRootPins {
++            let ids = getPinnedItemIds(groupId: .root).map { item -> Int64 in
++                switch item { case let .peer(peerId): return peerId.toInt64() }
++            }
++            setPreferencesEntry(key: Self.ayuLocalRootPinsKey, value: PreferencesEntry(AyuLocalPinnedChats(ids: ids)))
++        }
++    }
+     public func getPinnedItemIds(groupId: PeerGroupId) -> [PinnedItemId] {
++        if groupId == .root, let ids = getPreferencesEntry(key: Self.ayuLocalRootPinsKey)?.get(AyuLocalPinnedChats.self)?.ids {
++            return ids.map { .peer(PeerId($0)) }
++        }
+         assert(!self.disposed)
+         if let postbox = self.postbox {
+             return postbox.getPinnedItemIds(groupId: groupId)
+@@ -1108,7 +1123,14 @@ public final class Transaction {
+         }
+     }
+     
+-    public func setPinnedItemIds(groupId: PeerGroupId, itemIds: [PinnedItemId]) {
++    public func setPinnedItemIds(groupId: PeerGroupId, itemIds: [PinnedItemId], fromServer: Bool = false) {
++        if groupId == .root, ayuHasLocalRootPins {
++            if fromServer { return }
++            let ids = itemIds.map { item -> Int64 in
++                switch item { case let .peer(peerId): return peerId.toInt64() }
++            }
++            setPreferencesEntry(key: Self.ayuLocalRootPinsKey, value: PreferencesEntry(AyuLocalPinnedChats(ids: ids)))
++        }
+         assert(!self.disposed)
+         if let postbox = self.postbox {
+             postbox.setPinnedItemIds(groupId: groupId, itemIds: itemIds)
+@@ -3097,8 +3119,10 @@ final class PostboxImpl {
+         self.messageHistoryTable.removeMessagesInRange(peerId: peerId, namespace: namespace, minId: minId, maxId: maxId, operationsByPeerId: &self.currentOperationsByPeerId, updatedMedia: &self.currentUpdatedMedia, unsentMessageOperations: &currentUnsentOperations, updatedPeerReadStateOperations: &self.currentUpdatedSynchronizeReadStateOperations, globalTagsOperations: &self.currentGlobalTagsOperations, pendingActionsOperations: &self.currentPendingMessageActionsOperations, updatedMessageActionsSummaries: &self.currentUpdatedMessageActionsSummaries, updatedMessageTagSummaries: &self.currentUpdatedMessageTagSummaries, invalidateMessageTagSummaries: &self.currentInvalidateMessageTagSummaries, localTagsOperations: &self.currentLocalTagsOperations, timestampBasedMessageAttributesOperations: &self.currentTimestampBasedMessageAttributesOperations, forEachMedia: forEachMedia)
+     }
+     
+-    fileprivate func withAllMessages(peerId: PeerId, namespace: MessageId.Namespace?, _ f: (Message) -> Bool) {
+-        for index in self.messageHistoryTable.allMessageIndices(peerId: peerId, namespace: namespace) {
++    fileprivate func withAllMessages(peerId: PeerId, namespace: MessageId.Namespace?, reversed: Bool = false, _ f: (Message) -> Bool) {
++        var indexes = self.messageHistoryTable.allMessageIndices(peerId: peerId, namespace: namespace)
++        if reversed { indexes.reverse() }
++        for index in indexes {
+             if let message = self.messageHistoryTable.getMessage(index) {
+                 if !f(self.renderIntermediateMessage(message)) {
+                     break
+@@ -3164,25 +3188,25 @@ final class PostboxImpl {
+         self.messageHistoryTable.applyOutgoingReadMaxId(messageId, operationsByPeerId: &self.currentOperationsByPeerId, updatedPeerReadStateOperations: &self.currentUpdatedSynchronizeReadStateOperations)
+     }
+     
+-    fileprivate func applyInteractiveReadMaxIndex(messageIndex: MessageIndex) -> [MessageId] {
++    fileprivate func applyInteractiveReadMaxIndex(messageIndex: MessageIndex, synchronize: Bool) -> [MessageId] {
+         let peerIds = self.peerIdsForLocation(.peer(peerId: messageIndex.id.peerId, threadId: nil), ignoreRelatedChats: false)
+         switch peerIds {
+         case let .associated(_, messageId):
+             if let messageId = messageId, let readState = self.readStateTable.getCombinedState(messageId.peerId), readState.count != 0 {
+                 if let topMessage = self.messageHistoryTable.topMessage(peerId: messageId.peerId) {
+-                    let _ = self.messageHistoryTable.applyInteractiveMaxReadIndex(postbox: self, messageIndex: topMessage.index, operationsByPeerId: &self.currentOperationsByPeerId, updatedPeerReadStateOperations: &self.currentUpdatedSynchronizeReadStateOperations)
++                    let _ = self.messageHistoryTable.applyInteractiveMaxReadIndex(postbox: self, messageIndex: topMessage.index, operationsByPeerId: &self.currentOperationsByPeerId, updatedPeerReadStateOperations: &self.currentUpdatedSynchronizeReadStateOperations, synchronize: synchronize)
+                 }
+             }
+         default:
+             break
+         }
+         let initialCombinedStates = self.readStateTable.getCombinedState(messageIndex.id.peerId)
+-        var resultIds = self.messageHistoryTable.applyInteractiveMaxReadIndex(postbox: self, messageIndex: messageIndex, operationsByPeerId: &self.currentOperationsByPeerId, updatedPeerReadStateOperations: &self.currentUpdatedSynchronizeReadStateOperations)
++        var resultIds = self.messageHistoryTable.applyInteractiveMaxReadIndex(postbox: self, messageIndex: messageIndex, operationsByPeerId: &self.currentOperationsByPeerId, updatedPeerReadStateOperations: &self.currentUpdatedSynchronizeReadStateOperations, synchronize: synchronize)
+         if let states = initialCombinedStates?.states {
+             for (namespace, state) in states {
+                 if namespace != messageIndex.id.namespace && state.count != 0 {
+                     if let item = self.messageHistoryTable.fetch(peerId: messageIndex.id.peerId, namespace: namespace, tag: nil, customTag: nil, threadId: nil, from: MessageIndex(id: MessageId(peerId: messageIndex.id.peerId, namespace: namespace, id: 1), timestamp: messageIndex.timestamp), includeFrom: true, to: MessageIndex.lowerBound(peerId: messageIndex.id.peerId, namespace: namespace), ignoreMessagesInTimestampRange: nil, ignoreMessageIds: Set(), limit: 1).first {
+-                        resultIds.append(contentsOf:  self.messageHistoryTable.applyInteractiveMaxReadIndex(postbox: self, messageIndex: item.index, operationsByPeerId: &self.currentOperationsByPeerId, updatedPeerReadStateOperations: &self.currentUpdatedSynchronizeReadStateOperations))
++                        resultIds.append(contentsOf:  self.messageHistoryTable.applyInteractiveMaxReadIndex(postbox: self, messageIndex: item.index, operationsByPeerId: &self.currentOperationsByPeerId, updatedPeerReadStateOperations: &self.currentUpdatedSynchronizeReadStateOperations, synchronize: synchronize))
+                     }
+                 }
+             }
+@@ -3459,6 +3483,14 @@ final class PostboxImpl {
+     }
+     
+     private func beforeCommit(currentTransaction: Transaction) -> (updatedTransactionStateVersion: Int64?, updatedMasterClientId: Int64?) {
++        if let ids = self.getPreferencesEntry(key: Transaction.ayuLocalRootPinsKey)?.get(AyuLocalPinnedChats.self)?.ids {
++            // Prune deleted/archived chats and restore local ranks after server updates.
++            let activeIds = ids.filter { self.getPeerChatListInclusion(PeerId($0)).groupId == .root }
++            if activeIds != ids {
++                self.setPreferencesEntry(key: Transaction.ayuLocalRootPinsKey, value: PreferencesEntry(AyuLocalPinnedChats(ids: activeIds)))
++            }
++            self.setPinnedItemIds(groupId: .root, itemIds: activeIds.map { .peer(PeerId($0)) })
++        }
+         self.chatListTable.replay(postbox: self, historyOperationsByPeerId: self.currentOperationsByPeerId, updatedPeerChatListEmbeddedStates: self.currentUpdatedPeerChatListEmbeddedStates, updatedPeerCachedData: self.currentUpdatedCachedPeerData, updatedChatListInclusions: self.currentUpdatedChatListInclusions, messageHistoryTable: self.messageHistoryTable, peerChatInterfaceStateTable: self.peerChatInterfaceStateTable, operations: &self.currentChatListOperations)
+         
+         self.peerChatTopTaggedMessageIdsTable.replay(historyOperationsByPeerId: self.currentOperationsByPeerId)
+@@ -4779,6 +4811,11 @@ final class PostboxImpl {
+             chatPeerIds = chatPeerIds.filter(filterImpl)
+             contactPeerIds = contactPeerIds.filter(filterImpl)
+         }
++        // MARK: Swiftgram
++        if let peerId = self.searchLocalPeerId(query: query) {
++            chatPeerIds.append(peerId)
++        }
++        //
+         
+         for peerId in chatPeerIds {
+             if let peer = self.peerTable.get(peerId) {
+@@ -6295,3 +6332,48 @@ struct PostboxHoleAdditions {
+         return false
+     }
+ }
++
++
++// MARK: Swiftgram
++extension PostboxImpl {
++    func searchLocalPeerId(query: String) -> PeerId? {
++        var result: PeerId? = nil
++        let minus100Prefix = "-100"
++        var query = query
++        if query.hasPrefix(minus100Prefix) {
++            query = String(query.dropFirst(minus100Prefix.count))
++        }
++        guard let queryInt64 = Int64(query) else { return nil }
++        let possiblePeerId = PeerId(queryInt64)
++        
++        
++        if self.cachedPeerDataTable.get(possiblePeerId) != nil {
++            #if DEBUG
++            print("Found peer \(queryInt64) in cachedPeerDataTable")
++            #endif
++            return possiblePeerId
++        }
++        
++        if self.peerTable.get(possiblePeerId) != nil {
++            #if DEBUG
++            print("Found peer \(queryInt64) in peerTable")
++            #endif
++            return possiblePeerId
++        }
++        
++        self.valueBox.scanInt64(self.chatListIndexTable.table, keys: { key in
++            let peerId = PeerId(key)
++            let peerIdInt64 = peerId.id._internalGetInt64Value()
++            if queryInt64 == peerIdInt64 /* /* For basic groups */ || abs(queryInt64) == peerIdInt64 */ {
++                #if DEBUG
++                print("Found peer \(queryInt64) in chatListIndexTable")
++                #endif
++                result = peerId
++                return false
++            }
++            return true
++        })
++        
++        return result
++    }
++}
