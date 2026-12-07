@@ -211,6 +211,33 @@ jobs:
                   (review/('relocated-'+str(len(code_resolved))+'.txt')).write_bytes((name+'\n').encode()+git('diff','--cached',os.environ['TARGET'],'--',*changed))
               except (ValueError, AssertionError, subprocess.CalledProcessError) as e:
                   print('RELOCATION REVIEW REQUIRED:',name,str(e))
+          # The old peer grid and controller node were removed upstream. Port the
+          # story preference to ShareScreen; the new modal already supplies VoiceOver
+          # focus, localized actions, search and selected-peer accessibility.
+          deleted_share_sources = {"submodules/ShareController/Sources/ShareControllerNode.swift":["878a8eab81eeb9d37082e4dba683f8841984bcae","495a97fac8c429d70ec0dbcf1cef195a78eda410"],"submodules/ShareController/Sources/SharePeersContainerNode.swift":["1bc44a39f920e3c5294bae52d96d48164d96a27f","610a3dfdf51c870876e82bca3464a813f437e3be"]}
+          try:
+              prepared_share = {}
+              for name, expected in deleted_share_sources.items():
+                  stages = git('ls-files','-u','--',name).decode().splitlines()
+                  actual = {line.split()[2]: line.split()[1] for line in stages}
+                  if actual != {'1': expected[0], '2': expected[1]}:
+                      raise ValueError('Deleted share source changed: ' + name)
+              share_edits = [["submodules/TelegramUI/Components/ShareScreen/Sources/ShareScreen.swift","import Foundation\n","import SGSimpleSettings\nimport Foundation\n"],["submodules/TelegramUI/Components/ShareScreen/Sources/ShareScreen.swift","initialCaption: self.caption, hasStory: shareStory != nil,","initialCaption: self.caption, hasStory: shareStory != nil && SGSimpleSettings.shared.showRepostToStoryV2,"],["submodules/TelegramUI/Components/ShareScreen/Sources/ShareScreen.swift","initialCaption: self.caption, hasStory: self.shareStory != nil,","initialCaption: self.caption, hasStory: self.shareStory != nil && SGSimpleSettings.shared.showRepostToStoryV2,"],["submodules/TelegramUI/Components/ShareScreen/Sources/ShareScreen.swift","guard !self.sender.isSending, let shareStory = self.shareStory else { return }","guard SGSimpleSettings.shared.showRepostToStoryV2, !self.sender.isSending, let shareStory = self.shareStory else { return }"],["submodules/TelegramUI/Components/ShareScreen/BUILD","    deps = [\n        \"//submodules/AsyncDisplayKit\",","    deps = [\n        \"//Swiftgram/SGSimpleSettings:SGSimpleSettings\",\n        \"//submodules/AsyncDisplayKit\","]]
+              share_blobs = {"submodules/TelegramUI/Components/ShareScreen/Sources/ShareScreen.swift":"63aff5d4080e33db355b7ca1585987a9c6262686","submodules/TelegramUI/Components/ShareScreen/BUILD":"55a064b289ae42ee2fdd179e75c3d1c7c098e5f5"}
+              for dest, old, new in share_edits:
+                  if dest not in prepared_share:
+                      if git('ls-files','-u','--',dest) or git('hash-object',dest).decode().strip() != share_blobs[dest]:
+                          raise ValueError('Share destination changed: ' + dest)
+                      prepared_share[dest] = pathlib.Path(dest).read_bytes().decode()
+                  prepared_share[dest] = replace_once(prepared_share[dest],old,new)
+              for dest, value in prepared_share.items():
+                  pathlib.Path(dest).write_bytes(value.encode())
+              subprocess.run(['git','add','--',*prepared_share],check=True)
+              subprocess.run(['git','rm','-f','--',*deleted_share_sources],check=True)
+              code_resolved.extend(deleted_share_sources)
+              (review/'relocated-share-accessibility.txt').write_bytes(git('diff','--cached',os.environ['TARGET'],'--',*prepared_share))
+          except (ValueError, AssertionError, subprocess.CalledProcessError) as e:
+              print('SHARE RELOCATION REVIEW REQUIRED:',str(e))
           for name in conflicts():
               if name not in reviewed:
                   continue
