@@ -7,6 +7,7 @@ on:
       - '.github/workflows/prepare-telegram-13-5.yml'
       - 'ci/telegram_13_5_*.py'
       - 'ci/tests/test_telegram_13_5_*.py'
+      - 'ci/ayugram_history_checks.py'
   workflow_dispatch:
 
 permissions:
