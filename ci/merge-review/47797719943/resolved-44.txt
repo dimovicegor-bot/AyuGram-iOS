@@ -1,0 +1,32 @@
+submodules/TelegramUI/Components/PeerInfo/PeerInfoPaneNode/Sources/PeerInfoNavigationButtons.swift
+diff --git a/submodules/TelegramUI/Components/PeerInfo/PeerInfoPaneNode/Sources/PeerInfoNavigationButtons.swift b/submodules/TelegramUI/Components/PeerInfo/PeerInfoPaneNode/Sources/PeerInfoNavigationButtons.swift
+index e6a705ec63b..0fe410ef4e8 100644
+--- a/submodules/TelegramUI/Components/PeerInfo/PeerInfoPaneNode/Sources/PeerInfoNavigationButtons.swift
++++ b/submodules/TelegramUI/Components/PeerInfo/PeerInfoPaneNode/Sources/PeerInfoNavigationButtons.swift
+@@ -78,6 +78,7 @@ public struct PeerInfoNavigationFlags: Equatable {
+     public var canEditBotPreviews = false
+     /// The stories pane shows the account's own stories.
+     public var isOwnStories = false
++    public var sgShowsBackInSettings = false
+ 
+     public init() {
+     }
+@@ -95,6 +96,9 @@ public func peerInfoNavigationButtonSets(_ flags: PeerInfoNavigationFlags) -> (n
+     }
+     if flags.isSettings {
+         normal.left.append(.qrCode)
++        if flags.sgShowsBackInSettings {
++            normal.left.append(.back)
++        }
+         normal.right.append(.search)
+         normal.right.append(.edit)
+     } else if flags.isMyProfile || flags.canEdit {
+@@ -186,7 +190,7 @@ public func peerInfoNavigationBarTheme(glass: PeerInfoNavigationGlass, base: Nav
+ 
+ /// The profile bar's theme with its glass tint and glyph colour given: a step between two glasses.
+ public func peerInfoNavigationBarTheme(glassTintColor: UIColor?, buttonColor: UIColor, base: NavigationBarTheme) -> NavigationBarTheme {
+-    return NavigationBarTheme(overallDarkAppearance: base.overallDarkAppearance, buttonColor: buttonColor, disabledButtonColor: base.disabledButtonColor, primaryTextColor: base.primaryTextColor, badgeBackgroundColor: base.badgeBackgroundColor, badgeTextColor: base.badgeTextColor, edgeEffectColor: .clear, accentButtonColor: base.accentButtonColor, accentDisabledButtonColor: base.accentDisabledButtonColor, accentForegroundColor: base.accentForegroundColor, glassStyle: base.glassStyle, glassTintColor: glassTintColor)
++    return NavigationBarTheme(overallDarkAppearance: base.overallDarkAppearance, buttonColor: buttonColor, disabledButtonColor: base.disabledButtonColor, primaryTextColor: base.primaryTextColor, badgeBackgroundColor: base.badgeBackgroundColor, badgeTextColor: base.badgeTextColor, edgeEffectColor: .clear, accentButtonColor: base.accentButtonColor, accentDisabledButtonColor: base.accentDisabledButtonColor, accentForegroundColor: base.accentForegroundColor, glassStyle: base.glassStyle, glassTintColor: glassTintColor, backgroundColor: .clear, opaqueBackgroundColor: base.opaqueBackgroundColor, enableBackgroundBlur: base.enableBackgroundBlur, separatorColor: .clear, badgeStrokeColor: base.badgeStrokeColor)
+ }
+ 
+ /// How many of `keys` the row holds: on iPhone Duo the side column takes the icons.

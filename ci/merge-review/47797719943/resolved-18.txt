@@ -1,0 +1,97 @@
+submodules/TelegramCore/Sources/Network/Network.swift
+diff --git a/submodules/TelegramCore/Sources/Network/Network.swift b/submodules/TelegramCore/Sources/Network/Network.swift
+index 1072269cd0e..845936dfcf3 100644
+--- a/submodules/TelegramCore/Sources/Network/Network.swift
++++ b/submodules/TelegramCore/Sources/Network/Network.swift
+@@ -1,3 +1,6 @@
++// MARK: Swiftgram
++import SGSimpleSettings
++
+ import Foundation
+ import WebProxyTransport
+ import Postbox
+@@ -606,7 +609,8 @@ func initializedNetwork(accountId: AccountRecordId, arguments: NetworkInitializa
+             
+             let useTempAuthKeys: Bool = true
+             
+-            let context = MTContext(serialization: serialization, encryptionProvider: arguments.encryptionProvider, apiEnvironment: apiEnvironment, isTestingEnvironment: testingEnvironment, useTempAuthKeys: useTempAuthKeys)
++            let forceLocalDNS = SGSimpleSettings.shared.localDNSForProxyHost
++            let context = MTContext(serialization: serialization, encryptionProvider: arguments.encryptionProvider, apiEnvironment: apiEnvironment, isTestingEnvironment: testingEnvironment, useTempAuthKeys: useTempAuthKeys, forceLocalDNS: forceLocalDNS)
+             context.refreshesTemporaryKeys = !supplementary
+             
+             if let networkSettings = networkSettings {
+@@ -971,6 +975,7 @@ public final class Network: NSObject {
+     private let useRequestTimeoutTimers: Bool
+     private let baseTcpConnectionInterfaceFactory: ((MTTcpConnectionInterfaceDelegate, DispatchQueue) -> MTTcpConnectionInterface)?
+     private let isAppExtension: Bool
++    let ayuOfflineGuard = AyuOfflineGuard()
+     /// The account's launch timeline (`LaunchSyncTimeline`): the main app's account networks only.
+     let launchTimeline: LaunchSyncTimeline?
+     /// The launch lead (launch sync time, Part 3): true on a network whose main session awaits one, until the first
+@@ -1082,6 +1087,7 @@ public final class Network: NSObject {
+         super.init()
+         
+         mainSessionDelegate.network = self
++        self.ayuOfflineGuard.network = self
+         
+         let _contextProxyId = self._contextProxyId
+         let networkHelper = NetworkHelper(requestPublicKeys: { [weak self] id in
+@@ -1126,6 +1132,7 @@ public final class Network: NSObject {
+             _contextProxyId.set(value)
+         }, contextLoggedOutUpdated: { [weak self] in
+             Logger.shared.log("Network", "contextLoggedOut")
++            AyuGramSessionLog.log("network: logout check says the server does not know the permanent key")
+             self?.loggedOut?()
+         }, contextPermanentKeyUnknown: { [weak self] datacenterId, authKeyId in
+             self?.permanentKeyUnknown?(datacenterId, authKeyId)
+@@ -1342,6 +1349,7 @@ public final class Network: NSObject {
+ 
+     fileprivate func mainSessionAuthorizationRequired() {
+         Logger.shared.log("Network", "requestMessageServiceAuthorizationRequired")
++        AyuGramSessionLog.log("network: authorization required, \(AyuGramSessionLog.lastAuthError())")
+         self.loggedOut?()
+     }
+     
+@@ -1464,6 +1472,8 @@ public final class Network: NSObject {
+     func requestWithAdditionalInfo<T>(_ data: (FunctionDescription, Buffer, DeserializeFunctionResponse<T>), info: NetworkRequestAdditionalInfo, tag: NetworkRequestDependencyTag? = nil, automaticFloodWait: Bool = true, onFloodWaitError: ((String) -> Void)? = nil) -> Signal<NetworkRequestResult<T>, MTRpcError> {
+         let requestService = self.requestService
+         let requestGate = self.requestGate
++        let ayuOfflineGuard = self.ayuOfflineGuard
++        let ayuMethodName = data.0.name
+         return Signal { [requestService, requestGate] subscriber in
+             let request = NetworkEngineRequest(
+                 payload: data.1.makeData(),
+@@ -1491,6 +1501,7 @@ public final class Network: NSObject {
+                 completed: { result in
+                     switch result {
+                     case let .success(response):
++                        ayuOfflineGuard.noteRequest(ayuMethodName)
+                         if let result = (response.result as! BoxedMessage).body as? T {
+                             subscriber.putNext(.result(result))
+                             subscriber.putCompletion()
+@@ -1514,6 +1525,8 @@ public final class Network: NSObject {
+         let requestService = self.requestService
+         let requestGate = self.requestGate
+         let launchLeadAvailable = self.launchLeadAvailable
++        let ayuOfflineGuard = self.ayuOfflineGuard
++        let ayuMethodName = data.0.name
+         return Signal { [requestService, requestGate] subscriber in
+             let isLaunchLead = asLaunchLead && launchLeadAvailable.swap(false)
+             let request = NetworkEngineRequest(
+@@ -1534,6 +1547,7 @@ public final class Network: NSObject {
+                 completed: { result in
+                     switch result {
+                     case let .success(response):
++                        ayuOfflineGuard.noteRequest(ayuMethodName)
+                         if let result = (response.result as! BoxedMessage).body as? T {
+                             subscriber.putNext(result)
+                             subscriber.putCompletion()
+@@ -1915,7 +1929,7 @@ extension Network {
+     /// queue. Set `Logger.setSharedLogger` first: that pause is logged, and `Logger.shared` asserts
+     /// when no logger is set.
+     static func makeForTesting(engine: NetworkEngine, basePath: String, encryptionProvider: EncryptionProvider, datacenterId: Int = 2, awaitsLaunchLead: Bool = false) -> Network {
+-        let context = MTContext(serialization: Serialization(), encryptionProvider: encryptionProvider, apiEnvironment: MTApiEnvironment(deviceModelName: nil), isTestingEnvironment: true, useTempAuthKeys: true)
++        let context = MTContext(serialization: Serialization(), encryptionProvider: encryptionProvider, apiEnvironment: MTApiEnvironment(deviceModelName: nil), isTestingEnvironment: true, useTempAuthKeys: true, forceLocalDNS: false)
+         engine.activate()
+         let connectionStatus = Promise<ConnectionStatus>(.waitingForNetwork)
+         let launchTimeline = LaunchSyncTimeline(label: "test")
