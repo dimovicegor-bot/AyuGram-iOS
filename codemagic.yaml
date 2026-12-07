@@ -61,3 +61,30 @@ workflows:
     artifacts:
       - artifacts/*.ipa
       - artifacts/build-manifest.json
+
+  ruslangram-dylib:
+    name: RuslanGram dylib lab
+    instance_type: mac_mini_m2
+    max_build_duration: 15
+    environment:
+      xcode: "27.1"
+    scripts:
+      - name: Compile iOS arm64 dylib
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+          mkdir -p dist
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          xcrun --sdk iphoneos clang -arch arm64 -isysroot "$SDK" \
+            -miphoneos-version-min=15.0 -fobjc-arc -dynamiclib \
+            -framework Foundation -framework UIKit \
+            -Wl,-install_name,@rpath/RuslanGram.dylib \
+            dylib-lab/RuslanGram.m -o dist/RuslanGram.dylib
+          test -s dist/RuslanGram.dylib
+          file dist/RuslanGram.dylib
+          xcrun otool -hv dist/RuslanGram.dylib
+          xcrun otool -L dist/RuslanGram.dylib
+          shasum -a 256 dist/RuslanGram.dylib > dist/SHA256.txt
+    artifacts:
+      - dist/RuslanGram.dylib
+      - dist/SHA256.txt
