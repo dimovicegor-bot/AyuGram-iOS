@@ -1,0 +1,14 @@
+submodules/TelegramCore/Tests/ParkedApiTests.swift
+diff --git a/submodules/TelegramCore/Tests/ParkedApiTests.swift b/submodules/TelegramCore/Tests/ParkedApiTests.swift
+index 6111ab9c5c3..314cd8555e7 100644
+--- a/submodules/TelegramCore/Tests/ParkedApiTests.swift
++++ b/submodules/TelegramCore/Tests/ParkedApiTests.swift
+@@ -1,7 +1,7 @@
+ import XCTest
+ @testable import TelegramCore
+ 
+-// Whether this test module was compiled with each switchable API's condition (`submodules/TelegramApi/CLAUDE.md`,
++// Whether this test module was compiled with each switchable API's condition (`submodules/TelegramApi/notes`,
+ // "Parking an API").
+ #if TELEGRAM_NEWS_FEED_API
+ private let testsCompileTheFeedApi = true

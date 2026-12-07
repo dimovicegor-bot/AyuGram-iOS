@@ -1,0 +1,38 @@
+submodules/TelegramCore/Sources/TelegramEngine/Peers/ChatListFiltering.swift
+diff --git a/submodules/TelegramCore/Sources/TelegramEngine/Peers/ChatListFiltering.swift b/submodules/TelegramCore/Sources/TelegramEngine/Peers/ChatListFiltering.swift
+index 5397b6a625c..14b5efeba2a 100644
+--- a/submodules/TelegramCore/Sources/TelegramEngine/Peers/ChatListFiltering.swift
++++ b/submodules/TelegramCore/Sources/TelegramEngine/Peers/ChatListFiltering.swift
+@@ -1,3 +1,4 @@
++import SGSimpleSettings
+ import Foundation
+ import Postbox
+ import SwiftSignalKit
+@@ -988,7 +989,7 @@ private func loadAndStorePeerChatInfos(accountPeerId: PeerId, postbox: Postbox,
+                             resetIncomingReadStatesKeepingLocalMarks(transaction: transaction, [peerId: [Namespaces.Message.Cloud: .idBased(maxIncomingReadId: readInboxMaxId, maxOutgoingReadId: readOutboxMaxId, maxKnownId: topMessage, count: unreadCount, markedUnread: false)]], context: "chat filter dialogs")
+                         }
+                         
+-                        writeServerMessageCounters(transaction: transaction, peerId: peerId, threadId: nil, topMessageId: topMessage, counters: ServerMessageCounters(mentions: unreadMentionsCount, reactions: unreadReactionsCount, pollVotes: unreadPollVoteCount), kind: .page, pageMark: counterMark.with { $0 }, aheadPts: messageCounterAheadPts(transaction: transaction, peerId: peerId, answerPts: pts))
++                        writeServerMessageCounters(transaction: transaction, peerId: peerId, threadId: nil, topMessageId: topMessage, counters: ServerMessageCounters(mentions: ayuAdjustedMentionCount(transaction: transaction, peerId: peerId, count: unreadMentionsCount), reactions: unreadReactionsCount, pollVotes: unreadPollVoteCount), kind: .page, pageMark: counterMark.with { $0 }, aheadPts: messageCounterAheadPts(transaction: transaction, peerId: peerId, answerPts: pts))
+                         
+                         if let pts = pts {
+                             if transaction.getPeerChatState(peerId) == nil {
+@@ -1227,13 +1228,17 @@ func _internal_updatedChatListFilters(postbox: Postbox, hiddenIds: Signal<Set<In
+     )
+     |> map { preferences, hiddenIds -> [ChatListFilter] in
+         let filtersState = preferences.values[PreferencesKeys.chatListFilters]?.get(ChatListFiltersState.self) ?? ChatListFiltersState.default
+-        return filtersState.filters.filter { filter in
++        var filters = filtersState.filters.filter { filter in
+             if hiddenIds.contains(filter.id) {
+                 return false
+             } else {
+                 return true
+             }
+         }
++        if filters.count > 1 && SGSimpleSettings.shared.allChatsHidden {
++            filters.removeAll { $0 == .allChats }
++        }
++        return filters
+     }
+     |> distinctUntilChanged
+ }
