@@ -1,0 +1,23 @@
+submodules/TelegramCore/Sources/State/Holes.swift
+diff --git a/submodules/TelegramCore/Sources/State/Holes.swift b/submodules/TelegramCore/Sources/State/Holes.swift
+index 855eb22c073..20e07d2c9e2 100644
+--- a/submodules/TelegramCore/Sources/State/Holes.swift
++++ b/submodules/TelegramCore/Sources/State/Holes.swift
+@@ -1836,13 +1836,15 @@ func writeFetchedChatListPage(transaction: Transaction, accountPeerId: PeerId, g
+     
+     if let replacePinnedItemIds = fetchedChats.pinnedItemIds {
+         // A queued local pinned change is kept, its base moved to this list (M6b, "keep local, re-base").
+-        setServerPinnedItemIds(transaction: transaction, groupId: groupId, server: replacePinnedItemIds.map(PinnedItemId.peer), since: pinnedWriteMark)
++        if groupId != .root || !transaction.ayuHasLocalRootPins {
++            setServerPinnedItemIds(transaction: transaction, groupId: groupId, server: replacePinnedItemIds.map(PinnedItemId.peer), since: pinnedWriteMark)
++        }
+     }
+     
+     // A channel's dialog above its stored pts (the core path leaves the pts to the channel machine) counts updates still on
+     // their way: its keys are noted (confirmed means exact, D5).
+     for (peerId, summary) in fetchedChats.mentionTagSummaries {
+-        writeServerMessageCounter(transaction: transaction, peerId: peerId, threadId: nil, counterKind: .mention, topMessageId: summary.range.maxId, count: summary.count, kind: .page, pageMark: counterMark, aheadPts: messageCounterAheadPts(transaction: transaction, peerId: peerId, answerPts: fetchedChats.channelStates[peerId]))
++        writeServerMessageCounter(transaction: transaction, peerId: peerId, threadId: nil, counterKind: .mention, topMessageId: summary.range.maxId, count: ayuAdjustedMentionCount(transaction: transaction, peerId: peerId, count: summary.count), kind: .page, pageMark: counterMark, aheadPts: messageCounterAheadPts(transaction: transaction, peerId: peerId, answerPts: fetchedChats.channelStates[peerId]))
+     }
+     for (peerId, summary) in fetchedChats.reactionTagSummaries {
+         writeServerMessageCounter(transaction: transaction, peerId: peerId, threadId: nil, counterKind: .reaction, topMessageId: summary.range.maxId, count: summary.count, kind: .page, pageMark: counterMark, aheadPts: messageCounterAheadPts(transaction: transaction, peerId: peerId, answerPts: fetchedChats.channelStates[peerId]))
