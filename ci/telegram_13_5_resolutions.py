@@ -550,3 +550,105 @@ def transform(path, local, upstream):
     for old, new in _BATCH_SIX[path]:
         upstream = replace(upstream, old, new)
     return upstream
+
+
+# Batch seven: retain upstream request gate, retry and counter reconciliation.
+_BATCH_SEVEN = {
+  "submodules/TelegramCore/Sources/Network/Network.swift": [
+    [
+      "import Foundation\n",
+      "// MARK: Swiftgram\nimport SGSimpleSettings\n\nimport Foundation\n"
+    ],
+    [
+      "            let context = MTContext(serialization: serialization, encryptionProvider: arguments.encryptionProvider, apiEnvironment: apiEnvironment, isTestingEnvironment: testingEnvironment, useTempAuthKeys: useTempAuthKeys)\n",
+      "            let forceLocalDNS = SGSimpleSettings.shared.localDNSForProxyHost\n            let context = MTContext(serialization: serialization, encryptionProvider: arguments.encryptionProvider, apiEnvironment: apiEnvironment, isTestingEnvironment: testingEnvironment, useTempAuthKeys: useTempAuthKeys, forceLocalDNS: forceLocalDNS)\n"
+    ],
+    [
+      "    private let isAppExtension: Bool\n",
+      "    private let isAppExtension: Bool\n    let ayuOfflineGuard = AyuOfflineGuard()\n"
+    ],
+    [
+      "        mainSessionDelegate.network = self\n",
+      "        mainSessionDelegate.network = self\n        self.ayuOfflineGuard.network = self\n"
+    ],
+    [
+      "            Logger.shared.log(\"Network\", \"contextLoggedOut\")\n",
+      "            Logger.shared.log(\"Network\", \"contextLoggedOut\")\n            AyuGramSessionLog.log(\"network: logout check says the server does not know the permanent key\")\n"
+    ],
+    [
+      "        Logger.shared.log(\"Network\", \"requestMessageServiceAuthorizationRequired\")\n",
+      "        Logger.shared.log(\"Network\", \"requestMessageServiceAuthorizationRequired\")\n        AyuGramSessionLog.log(\"network: authorization required, \\(AyuGramSessionLog.lastAuthError())\")\n"
+    ],
+    [
+      "        let requestGate = self.requestGate\n        return Signal { [requestService, requestGate] subscriber in\n            let request = NetworkEngineRequest(",
+      "        let requestGate = self.requestGate\n        let ayuOfflineGuard = self.ayuOfflineGuard\n        let ayuMethodName = data.0.name\n        return Signal { [requestService, requestGate] subscriber in\n            let request = NetworkEngineRequest("
+    ],
+    [
+      "        return Signal { [requestService, requestGate] subscriber in\n            let isLaunchLead = asLaunchLead && launchLeadAvailable.swap(false)",
+      "        let ayuOfflineGuard = self.ayuOfflineGuard\n        let ayuMethodName = data.0.name\n        return Signal { [requestService, requestGate] subscriber in\n            let isLaunchLead = asLaunchLead && launchLeadAvailable.swap(false)"
+    ],
+    [
+      "                    case let .success(response):\n                        if let result = (response.result as! BoxedMessage).body as? T {",
+      "                    case let .success(response):\n                        ayuOfflineGuard.noteRequest(ayuMethodName)\n                        if let result = (response.result as! BoxedMessage).body as? T {",
+      2
+    ],
+    [
+      "        let context = MTContext(serialization: Serialization(), encryptionProvider: encryptionProvider, apiEnvironment: MTApiEnvironment(deviceModelName: nil), isTestingEnvironment: true, useTempAuthKeys: true)\n",
+      "        let context = MTContext(serialization: Serialization(), encryptionProvider: encryptionProvider, apiEnvironment: MTApiEnvironment(deviceModelName: nil), isTestingEnvironment: true, useTempAuthKeys: true, forceLocalDNS: false)\n"
+    ]
+  ],
+  "submodules/TelegramCore/Sources/State/SynchronizePeerReadState.swift": [
+    [
+      "import Foundation\n",
+      "import SGSimpleSettings\nimport Foundation\n"
+    ],
+    [
+      "            if let kept = readStateKeepingLocalMark(local: localReadState, server: updatedReadState) {\n",
+      "            if let kept = readStateKeepingLocalMark(local: localReadState, server: updatedReadState) {\n                if AyuGramSettings.shared.snapshot.suppressRead {\n                    transaction.confirmSynchronizedIncomingReadState(peerId)\n                    return nil\n                }\n"
+    ],
+    [
+      "private func pushPeerReadState(network: Network, postbox: Postbox, stateManager: AccountStateManager, peerId: PeerId, readState: PeerReadState) -> Signal<PeerReadState, PeerReadStateValidationError> {\n",
+      "private func pushPeerReadState(network: Network, postbox: Postbox, stateManager: AccountStateManager, peerId: PeerId, readState: PeerReadState) -> Signal<PeerReadState, PeerReadStateValidationError> {\n    if AyuGramSettings.shared.snapshot.suppressRead { return .single(readState) }\n"
+    ]
+  ],
+  "submodules/TelegramCore/Sources/State/Sync/StateReplay+Messages.swift": [
+    [
+      "        var resourceIds: [MediaResourceId] = []\n        transaction.deleteMessagesWithGlobalIds(ids, forEachMedia: { media in\n            addMessageMediaResourceIdsToRemove(media: media, resourceIds: &resourceIds)\n        })\n        if !resourceIds.isEmpty {\n            let _ = mediaBox.removeCachedResources(Array(Set(resourceIds)), force: true).start()\n        }\n",
+      "        let restored = ayuGramRestoreNotifiedMessages(transaction: transaction, globalIds: ids)\n        let resolvedIds = Array(Set(transaction.messageIdsForGlobalIds(ids) + restored))\n        ayuGramLogDeletion(transaction: transaction, source: \"private/group\", ids: resolvedIds, unresolved: max(0, ids.count - resolvedIds.count))\n        ayuGramDeleteRemoteMessages(transaction: transaction, mediaBox: mediaBox, ids: resolvedIds)\n"
+    ],
+    [
+      "        _internal_deleteMessages(transaction: transaction, mediaBox: mediaBox, ids: ids, manualAddMessageThreadStatsDifference: { id, add, remove in\n",
+      "        ayuGramRestoreNotifiedMessages(transaction: transaction, ids: ids)\n        ayuGramLogDeletion(transaction: transaction, source: \"channel\", ids: ids)\n        ayuGramDeleteRemoteMessages(transaction: transaction, mediaBox: mediaBox, ids: ids, manualAddMessageThreadStatsDifference: { id, add, remove in\n"
+    ],
+    [
+      "    func applyEditMessage(_ id: MessageId, _ message: StoreMessage) {\n",
+      "    func applyEditMessage(_ id: MessageId, _ message: StoreMessage) {\n        let ayuEdit = ayuGramRecordEdit(transaction: transaction, mediaBox: mediaBox, id: id, updated: message)\n"
+    ],
+    [
+      "            return .update(mergedServerMessageUpdate(previous: previousMessage, updated: message))\n",
+      "            return .update(mergedServerMessageUpdate(previous: previousMessage, updated: message, ayuEdit: ayuEdit))\n"
+    ]
+  ]
+}
+REVIEWED.update({
+  "submodules/TelegramCore/Sources/Network/Network.swift": [
+    "99746935845dc01835afabf3f6b091a482958000",
+    "1072269cd0ee38882a622b242619b814e9f570ed"
+  ],
+  "submodules/TelegramCore/Sources/State/SynchronizePeerReadState.swift": [
+    "21107bd39b567bc9f053c4227ec7dc999650a327",
+    "ab5370048d1bd13856e1696ee775ebcdc2c48fe9"
+  ],
+  "submodules/TelegramCore/Sources/State/Sync/StateReplay+Messages.swift": [
+    "119c1fe43e8c5186a6d5d0e2a50dba0fd7c9b7af",
+    "5244f7b51f129609dabde94b66ae2766878c6915"
+  ]
+})
+_batch_six_transform = transform
+
+def transform(path, local, upstream):
+    if path not in _BATCH_SEVEN:
+        return _batch_six_transform(path, local, upstream)
+    for edit in _BATCH_SEVEN[path]:
+        upstream = replace(upstream, edit[0], edit[1], n=edit[2] if len(edit) > 2 else 1)
+    return upstream
