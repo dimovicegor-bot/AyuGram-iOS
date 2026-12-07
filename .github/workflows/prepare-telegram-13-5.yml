@@ -8,6 +8,7 @@ on:
       - 'ci/telegram_13_5_*.py'
       - 'ci/tests/test_telegram_13_5_*.py'
       - 'ci/ayugram_history_checks.py'
+      - 'ci/ayugram_ghost_checks.py'
   workflow_dispatch:
 
 permissions:
