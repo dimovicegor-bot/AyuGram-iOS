@@ -10,7 +10,7 @@ workflows:
       vars:
         AYUGRAM_VARIANT: standard
         AYUGRAM_CONFIGURATION: release_arm64
-        RUSLANGRAM_SOURCE: "0d8410873201acc22c94e0d88a49bdc2168bf5f0"
+        RUSLANGRAM_SOURCE: "2a2a680efe2ebc4850859d123217b365bf5db3f6"
     cache:
       cache_paths:
         - $HOME/telegram-bazel-cache
