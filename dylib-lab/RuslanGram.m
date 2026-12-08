@@ -37,6 +37,7 @@ static BOOL RGSettingsVisible(UIWindow *window) {
 @property(nonatomic, weak) UIView *panel;
 @end
 @implementation RGLabWindow
+- (BOOL)canBecomeKeyWindow { return NO; }
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     if (self.hidden || !self.userInteractionEnabled || self.alpha < 0.01) return nil;
     UIView *panel = self.panel;
@@ -61,6 +62,8 @@ static BOOL RGSettingsVisible(UIWindow *window) {
 @property(nonatomic, strong) UILabel *status;
 @property(nonatomic, strong) RGLabPreferences *preferences;
 @property(nonatomic, strong) NSTimer *timer;
+@property(nonatomic, weak) UIWindow *lastHost;
+@property(nonatomic) NSUInteger missedVisibilityChecks;
 + (instancetype)shared;
 - (void)start;
 - (void)updateVisibility;
@@ -130,13 +133,31 @@ static UIView *RGSwitchRow(NSString *title, UISwitch *control) {
             if (host) break;
         }
     }
-    if (!host || !RGSettingsVisible(host)) {
+    // A non-key overlay must not displace Telegram's window. UIKit can briefly
+    // report no key window while changing its responder or scene state.
+    if (app.applicationState != UIApplicationStateActive) {
+        self.missedVisibilityChecks = 0;
         self.panel.hidden = YES;
-        self.overlay.hidden = YES;
+        if (!self.overlay.hidden) self.overlay.hidden = YES;
         return;
     }
+    if (!host && self.lastHost.windowScene.activationState == UISceneActivationStateForegroundActive && !self.lastHost.hidden) {
+        host = self.lastHost;
+    }
+    if (host) self.lastHost = host;
+    if (!host || !RGSettingsVisible(host)) {
+        // Do not close a panel after a single transient failed hit-test.
+        // Require three consecutive misses before hiding the settings entry.
+        self.missedVisibilityChecks += 1;
+        if (self.missedVisibilityChecks < 3) return;
+        self.missedVisibilityChecks = 3;
+        self.panel.hidden = YES;
+        if (!self.overlay.hidden) self.overlay.hidden = YES;
+        return;
+    }
+    self.missedVisibilityChecks = 0;
     if (!self.overlay || self.overlay.windowScene != host.windowScene) [self buildForScene:host.windowScene];
-    self.overlay.hidden = NO;
+    if (self.overlay.hidden) self.overlay.hidden = NO;
 }
 
 - (void)buildForScene:(UIWindowScene *)scene {
@@ -196,7 +217,7 @@ static UIView *RGSwitchRow(NSString *title, UISwitch *control) {
     UIButton *close = RGActionButton(@"Готово", UIColor.systemBlueColor);
     [close addTarget:self action:@selector(closeMenu:) forControlEvents:UIControlEventTouchUpInside];
     UILabel *version = [UILabel new];
-    version.text = [NSString stringWithFormat:@"Lab 4 · Telegram %@",
+    version.text = [NSString stringWithFormat:@"Lab 5 · Telegram %@",
         [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"—"];
     version.font = [UIFont systemFontOfSize:12.0];
     version.textColor = UIColor.tertiaryLabelColor;
@@ -247,6 +268,7 @@ static UIView *RGSwitchRow(NSString *title, UISwitch *control) {
     }
 }
 - (void)openMenu:(UIButton *)sender {
+    self.missedVisibilityChecks = 0;
     self.panel.hidden = !self.panel.hidden;
     [self refresh];
     [self feedback];
@@ -271,7 +293,7 @@ static UIView *RGSwitchRow(NSString *title, UISwitch *control) {
 
 __attribute__((constructor))
 static void RGInitialize(void) {
-    os_log(OS_LOG_DEFAULT, "RuslanGram dylib: Lab 4 loaded");
+    os_log(OS_LOG_DEFAULT, "RuslanGram dylib: Lab 5 loaded");
     dispatch_async(dispatch_get_main_queue(), ^{
         [[RGLabController shared] start];
     });
