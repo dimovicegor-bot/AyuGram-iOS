@@ -1,0 +1,26 @@
+name: Telegram 13.5 receipt regression check
+on:
+  push:
+    branches: [ruslangram-13.5-compile-fix]
+    paths:
+      - '.github/workflows/receipt-regression-check.yml'
+      - 'ci/ayugram_receipt_regressions.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  receipt-regression:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+          persist-credentials: false
+      - name: Run existing CI helper tests
+        run: python3 -m unittest discover -s ci/tests -p 'test_*.py' -v
+      - name: Run production receipt regression checks
+        env:
+          PYTHONPATH: ci
+        run: |
+          python3 -c 'from pathlib import Path; from ayugram_receipt_checks import check_receipts; check_receipts(Path.cwd())'
