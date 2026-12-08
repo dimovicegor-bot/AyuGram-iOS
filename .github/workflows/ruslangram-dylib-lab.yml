@@ -1,7 +1,7 @@
 name: RuslanGram dylib lab
 on:
   push:
-    branches: [ruslangram-dylib-lab]
+    branches: [ruslangram-dylib-lab, ruslangram-dylib-menu-test]
     paths:
       - 'dylib-lab/**'
       - '.github/workflows/ruslangram-dylib-lab.yml'
