@@ -7,18 +7,25 @@ def receipt_regression_code(source: Path):
     code = (source / 'submodules/TelegramCore/Sources/TelegramEngine/Messages/AyuGramManualReceipts.swift').read_text()
     functions = '\n'.join(declaration(code, 'func ' + name + '(') for name in
                           ['ayuReceiptThreadId', 'ayuApplyThreadReceipt', 'ayuConsumeMentionLocally'])
+    membership = (source / 'submodules/TelegramCore/Sources/State/MessageCounterMembership.swift').read_text()
+    counters = (source / 'submodules/Postbox/Sources/MessageCounters.swift').read_text()
+    counter_code = declaration(counters, 'public struct MessageCounterKind:') + declaration(membership, 'func messageCounterKinds(')
     return '''import Foundation
 struct MessageId: Hashable { let peerId: Int; let namespace: Int; let id: Int32 }
 struct MessageIndex { let id: MessageId }
 struct MessageTags: OptionSet {
     let rawValue: Int
-    static let unseenPersonalMessage = MessageTags(rawValue: 1)
-    static let other = MessageTags(rawValue: 2)
+    static let other = MessageTags(rawValue: 1)
+    static let another = MessageTags(rawValue: 2)
 }
 final class ConsumablePersonalMentionMessageAttribute {
     let consumed: Bool; let pending: Bool
     init(consumed: Bool, pending: Bool) { self.consumed = consumed; self.pending = pending }
 }
+typealias MessageAttribute = AnyObject
+typealias Media = Any
+final class ReactionsMessageAttribute { let hasUnseen = true }
+final class TelegramMediaPoll { struct Results { let hasUnseenVotes: Bool? }; let results = Results(hasUnseenVotes: true) }
 final class MediaLifetimeAttribute { let countdownBeginTime: Int? = nil }
 struct StoreMessageFlags { let value: Int; init(_ value: Int) { self.value = value } }
 struct StoreMessageForwardInfo { init(_ value: Int) {} }
@@ -62,7 +69,7 @@ final class Transaction {
         thread = info.data.value; writes += 1; writtenPeer = peerId; writtenThread = threadId
     }
 }
-''' + functions + '''
+''' + counter_code + functions + '''
 // Ordinary replies have a threadId in Postbox, but a whole-chat receipt must
 // use history rather than readDiscussion. Explicit thread UI stays scoped.
 precondition(ayuReceiptThreadId(requested: nil, message: 123, isForum: false, afterSending: false) == nil)
@@ -77,11 +84,17 @@ let otherId = MessageId(peerId: 2, namespace: 0, id: 110)
 for pending in [false, true] {
     let lifetime = MediaLifetimeAttribute()
     let t = Transaction()
-    t.message = Message(id: id, tags: [.unseenPersonalMessage, .other], attributes: [lifetime, ConsumablePersonalMentionMessageAttribute(consumed: false, pending: pending)])
+    let reaction = ReactionsMessageAttribute()
+    t.message = Message(id: id, tags: [.other, .another], attributes: [lifetime, ConsumablePersonalMentionMessageAttribute(consumed: false, pending: pending), reaction])
+    let before = messageCounterKinds(id: id, attributes: t.message!.attributes, media: t.message!.media)
+    precondition(before.contains(.mention) == !pending && before.contains(.reaction), "Production counter membership before consumption")
     t.pending = [id, otherId]
     ayuConsumeMentionLocally(transaction: t, id: id)
     let result = t.stored!
-    precondition(!result.tags.contains(.unseenPersonalMessage) && result.tags.contains(.other))
+    precondition(result.tags == t.message!.tags, "Unrelated message tags must be preserved")
+    let after = messageCounterKinds(id: id, attributes: result.attributes, media: result.media)
+    precondition(!after.contains(.mention) && after.contains(.reaction), "Mention clears without changing unrelated counters")
+    precondition(result.attributes[2] === reaction, "Reaction attribute must remain unchanged")
     let mention = result.attributes[1] as! ConsumablePersonalMentionMessageAttribute
     precondition(mention.consumed && !mention.pending, "Visible mentions, including stale pending ones, clear locally")
     precondition(result.attributes[0] === lifetime && lifetime.countdownBeginTime == nil, "Never consume timed media")
