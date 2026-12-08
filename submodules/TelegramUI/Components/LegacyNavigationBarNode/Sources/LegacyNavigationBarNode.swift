@@ -1069,6 +1069,10 @@ public final class LegacyNavigationBarNode: ASDisplayNode, NavigationBar {
         return nil
     }
 
+    public func readaptGlassToBackdrop() {
+        // The legacy navigation bar has no glass component to readapt.
+    }
+
     public func updateEdgeEffectExtension(value: CGFloat, transition: ContainedViewLayoutTransition) {
     }
 

@@ -110,8 +110,8 @@ func ayuConsumeMentionLocally(transaction: Transaction, id: MessageId) {
                 attributes[j] = ConsumablePersonalMentionMessageAttribute(consumed: true, pending: false)
             }
         }
-        var tags = currentMessage.tags
-        tags.remove(.unseenPersonalMessage)
+        // The counter index derives membership from mention attributes.
+        let tags = currentMessage.tags
         return .update(StoreMessage(id: currentMessage.id, customStableId: nil, globallyUniqueId: currentMessage.globallyUniqueId, groupingKey: currentMessage.groupingKey, threadId: currentMessage.threadId, timestamp: currentMessage.timestamp, flags: StoreMessageFlags(currentMessage.flags), tags: tags, globalTags: currentMessage.globalTags, localTags: currentMessage.localTags, forwardInfo: currentMessage.forwardInfo.flatMap(StoreMessageForwardInfo.init), authorId: currentMessage.author?.id, text: currentMessage.text, attributes: attributes, media: currentMessage.media))
     })
     transaction.setPendingMessageAction(type: .consumeUnseenPersonalMessage, id: id, action: nil)
@@ -167,9 +167,20 @@ private func ayuReportRead(postbox: Postbox, network: Network, stateManager: Acc
                 } else {
                     let _ = transaction.applyInteractiveReadMaxIndex(message.index, synchronize: false)
                 }
-                for index in transaction.getMessageIndicesWithTag(peerId: messageId.peerId, threadId: threadId, namespace: messageId.namespace, tag: .unseenPersonalMessage) where index.id.id <= messageId.id {
-                    ayuConsumeMentionLocally(transaction: transaction, id: index.id)
-                    ayuDeferMentionRead(transaction: transaction, id: index.id)
+                // Ordinary reply threads use the chat counter with a thread filter; forum topics use their own key.
+                let counterThreadId: Int64?
+                if let threadId, serverMessageCounterKinds(transaction: transaction, peerId: messageId.peerId, threadId: threadId).contains(.mention) {
+                    counterThreadId = threadId
+                } else {
+                    counterThreadId = nil
+                }
+                let key = MessageCounterKey(peerId: messageId.peerId, threadId: counterThreadId, kind: .mention)
+                for id in transaction.getMessageCounterMembers(key, from: Int32.min, limit: 0) where id <= messageId.id {
+                    let mentionId = MessageId(peerId: messageId.peerId, namespace: messageId.namespace, id: id)
+                    guard let mention = transaction.getMessage(mentionId) else { continue }
+                    if let threadId, counterThreadId == nil, mention.threadId != threadId { continue }
+                    ayuConsumeMentionLocally(transaction: transaction, id: mentionId)
+                    ayuDeferMentionRead(transaction: transaction, id: mentionId)
                 }
                 return true
             }
