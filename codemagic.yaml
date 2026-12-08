@@ -51,6 +51,21 @@ workflows:
         script: |
           set -euo pipefail
           cd "$CM_BUILD_DIR"
+          # The reviewed source generates the project, then opens the Xcode GUI.
+          # Codemagic is headless; skip only that GUI action, not project generation.
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("build-system/Make/Make.py")
+          source = path.read_text(encoding="utf-8")
+          old = "    call_executable([\'open\', xcodeproj_path])"
+          new = "    pass  # CI: project generated; do not launch the Xcode GUI"
+          if source.count(old) != 1:
+              raise SystemExit("Expected exactly one Xcode GUI launch in Make.py")
+          updated = source.replace(old, new, 1)
+          compile(updated, str(path), "exec")
+          path.write_text(updated, encoding="utf-8")
+          print("CI: disabled Xcode GUI launch only")
+          PY
           python3 -m unittest discover -s ci/tests -p 'test_*.py' -v
           export AYUGRAM_BAZEL_CACHE="$HOME/telegram-bazel-cache"
           # Keep update build numbers above the earlier GitHub builds.
