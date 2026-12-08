@@ -60,6 +60,10 @@ static BOOL RGSettingsVisible(UIWindow *window) {
 @property(nonatomic, strong) UISwitch *haptics;
 @property(nonatomic, strong) UISegmentedControl *accent;
 @property(nonatomic, strong) UILabel *status;
+@property(nonatomic, strong) UIButton *searchProvider;
+@property(nonatomic, strong) UIButton *searchButton;
+- (void)openSearch:(UIButton *)sender;
+- (void)updateSearchProvider;
 @property(nonatomic, strong) RGLabPreferences *preferences;
 @property(nonatomic, strong) NSTimer *timer;
 @property(nonatomic, weak) UIWindow *lastHost;
@@ -216,15 +220,19 @@ static UIView *RGSwitchRow(NSString *title, UISwitch *control) {
     [reset addTarget:self action:@selector(reset:) forControlEvents:UIControlEventTouchUpInside];
     UIButton *close = RGActionButton(@"Готово", UIColor.systemBlueColor);
     [close addTarget:self action:@selector(closeMenu:) forControlEvents:UIControlEventTouchUpInside];
+    self.searchProvider = RGActionButton(@"Поисковик", UIColor.systemBlueColor);
+    self.searchProvider.showsMenuAsPrimaryAction = YES;
+    self.searchButton = RGActionButton(@"Поиск в интернете", UIColor.systemBlueColor);
+    [self.searchButton addTarget:self action:@selector(openSearch:) forControlEvents:UIControlEventTouchUpInside];
     UILabel *version = [UILabel new];
-    version.text = [NSString stringWithFormat:@"Lab 5 · Telegram %@",
+    version.text = [NSString stringWithFormat:@"Lab 6 · Telegram %@",
         [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"—"];
     version.font = [UIFont systemFontOfSize:12.0];
     version.textColor = UIColor.tertiaryLabelColor;
     version.textAlignment = NSTextAlignmentCenter;
     UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[
         title, self.status, RGSwitchRow(@"Демонстрация", self.demo),
-        RGSwitchRow(@"Тактильный отклик", self.haptics), colorTitle, self.accent, reset, close, version
+        RGSwitchRow(@"Тактильный отклик", self.haptics), colorTitle, self.accent, self.searchProvider, self.searchButton, reset, close, version
     ]];
     stack.axis = UILayoutConstraintAxisVertical;
     stack.spacing = 7.0;
@@ -259,6 +267,51 @@ static UIView *RGSwitchRow(NSString *title, UISwitch *control) {
     self.demo.on = self.preferences.demoEnabled;
     self.haptics.on = self.preferences.hapticsEnabled;
     self.accent.selectedSegmentIndex = self.preferences.accent;
+    [self updateSearchProvider];
+}
+
+- (void)updateSearchProvider {
+    NSArray<NSString *> *names = [RGLabPreferences searchEngineNames];
+    NSMutableArray<UIAction *> *actions = [NSMutableArray new];
+    __weak typeof(self) weakSelf = self;
+    for (NSInteger i = 0; i < (NSInteger)names.count; i++) {
+        UIAction *action = [UIAction actionWithTitle:names[i] image:nil identifier:nil handler:^(__kindof UIAction *selected) {
+            (void)selected;
+            typeof(self) strongSelf = weakSelf;
+            if (!strongSelf) return;
+            strongSelf.preferences.searchEngine = i;
+            [strongSelf updateSearchProvider];
+        }];
+        action.state = i == self.preferences.searchEngine ? UIMenuElementStateOn : UIMenuElementStateOff;
+        [actions addObject:action];
+    }
+    [self.searchProvider setTitle:[@"Поисковик: " stringByAppendingString:names[self.preferences.searchEngine]] forState:UIControlStateNormal];
+    self.searchProvider.menu = [UIMenu menuWithTitle:@"Поисковая система" children:actions];
+}
+
+- (void)openSearch:(UIButton *)sender {
+    (void)sender;
+    UIWindow *host = self.lastHost;
+    UIViewController *presenter = host.rootViewController;
+    if (!presenter || presenter.viewIfLoaded.window != host) return;
+    while (presenter.presentedViewController) presenter = presenter.presentedViewController;
+    if ([presenter isKindOfClass:UIAlertController.class] || presenter.isBeingDismissed) return;
+    self.panel.hidden = YES;
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Поиск в интернете"
+        message:@"Запрос будет отправлен выбранному поисковику после подтверждения."
+        preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
+        field.placeholder = @"Введите запрос";
+        field.clearButtonMode = UITextFieldViewModeWhileEditing;
+    }];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
+    __weak UIAlertController *weakAlert = alert;
+    [alert addAction:[UIAlertAction actionWithTitle:@"Найти" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+        (void)action;
+        NSURL *url = [self.preferences searchURLForQuery:weakAlert.textFields.firstObject.text ?: @""];
+        if (url) [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];
+    }]];
+    [presenter presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)feedback {
@@ -293,7 +346,7 @@ static UIView *RGSwitchRow(NSString *title, UISwitch *control) {
 
 __attribute__((constructor))
 static void RGInitialize(void) {
-    os_log(OS_LOG_DEFAULT, "RuslanGram dylib: Lab 5 loaded");
+    os_log(OS_LOG_DEFAULT, "RuslanGram dylib: Lab 6 loaded");
     dispatch_async(dispatch_get_main_queue(), ^{
         [[RGLabController shared] start];
     });
