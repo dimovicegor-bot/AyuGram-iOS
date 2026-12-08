@@ -29,7 +29,7 @@ jobs:
         with:
           # Run from standard: Standard builds standard and Custom builds custom. Run from another
           # branch: Standard builds it and Custom builds <branch>-custom.
-          ref: 0d8410873201acc22c94e0d88a49bdc2168bf5f0
+          ref: 3c3d56a180faab3db6b46a20842087744c083ec4
           submodules: recursive
           fetch-depth: 1
           persist-credentials: false
@@ -38,6 +38,21 @@ jobs:
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: '3.10'
+
+      - name: Skip Xcode GUI launch on headless CI
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          path = Path("build-system/Make/Make.py")
+          source = path.read_text(encoding="utf-8")
+          old = "    call_executable(['open', xcodeproj_path])"
+          new = "    pass  # CI: project generated; do not launch the Xcode GUI"
+          if source.count(old) != 1:
+              raise SystemExit("Expected exactly one Xcode GUI launch in Make.py")
+          updated = source.replace(old, new, 1)
+          compile(updated, str(path), "exec")
+          path.write_text(updated, encoding="utf-8")
+          PY
 
       - name: Check CI helpers
         run: python -m unittest discover -s ci/tests -p 'test_*.py' -v
@@ -122,8 +137,12 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APP_BUNDLE_ID: ${{ secrets.APP_BUNDLE_ID }}
           AYUGRAM_VARIANT: standard
+          AYUGRAM_BAZEL_JOBS: "4"
           AYUGRAM_CONFIGURATION: release_arm64
-        run: python -u ci/ayugram_ci.py --source . --ci ci --output artifacts
+        run: |
+          set -euo pipefail
+          python -u ci/ayugram_ci.py --source . --ci ci --output artifacts
+          test -s artifacts/RuslanGram-standard-unsigned.ipa
 
       # Both variants share one cache; Standard saves it, even after a failed build, so the next run reuses every target that compiled.
       - name: Save Bazel cache
