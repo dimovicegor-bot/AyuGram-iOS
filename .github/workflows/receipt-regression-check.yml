@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/receipt-regression-check.yml'
       - 'ci/ayugram_receipt_regressions.py'
+      - 'ci/ayugram_ci.py'
+      - 'ci/tests/test_ci.py'
   workflow_dispatch:
 permissions:
   contents: read

@@ -42,6 +42,18 @@ class ConfigurationTests(unittest.TestCase):
             ci.build_configuration(self.env)
 
 
+class ParallelismTests(unittest.TestCase):
+    def test_default_and_supported_values(self):
+        self.assertEqual(ci.bazel_parallelism({}), 2)
+        for jobs in range(1, 5):
+            self.assertEqual(ci.bazel_parallelism({'AYUGRAM_BAZEL_JOBS': str(jobs)}), jobs)
+
+    def test_invalid_values_rejected(self):
+        for value in ('0', '8', '', '4\n--features=unsafe'):
+            with self.assertRaisesRegex(ValueError, 'AYUGRAM_BAZEL_JOBS'):
+                ci.bazel_parallelism({'AYUGRAM_BAZEL_JOBS': value})
+
+
 class ArtifactTests(unittest.TestCase):
     def make_ipa(self, root, platform='iPhoneOS', executable=True):
         path = root / 'test.ipa'

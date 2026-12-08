@@ -119,6 +119,14 @@ def save_manifest(path, manifest):
     path.write_text(json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
 
 
+def bazel_parallelism(env):
+    # Keep the existing conservative default for other runners.
+    value = env.get('AYUGRAM_BAZEL_JOBS', '2')
+    if value not in ('1', '2', '3', '4'):
+        raise ValueError('AYUGRAM_BAZEL_JOBS must be between 1 and 4')
+    return int(value)
+
+
 def build(source, ci, output, env):
     if sys.platform != 'darwin':
         raise RuntimeError('The iOS build requires a macOS runner with Xcode')
@@ -128,6 +136,8 @@ def build(source, ci, output, env):
     variant = env.get('AYUGRAM_VARIANT', 'standard')
     if variant not in ['standard', 'custom']:
         raise ValueError('Unknown app variant')
+    jobs = bazel_parallelism(env)
+    print(f'Bazel parallel actions: {jobs}; Swift workers: 1', flush=True)
     config = build_configuration(env)
     head = run(['git', 'rev-parse', 'HEAD'], cwd=source, capture=True).strip()
     submodules = run(['git', 'submodule', 'status', '--recursive'], cwd=source, capture=True)
@@ -181,7 +191,9 @@ def build(source, ci, output, env):
                             b'build --action_env=PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin\n'
                             b'build --//Telegram:disableProvisioningProfiles=true\n'
                             b'build --features=disable_legacy_signing\n'
-                            b'build --jobs=2\n'
+                            + f'build --jobs={jobs}\n'.encode('ascii') +
+                            # Keep heavy Swift modules serialized.
+                            
                             b'build --worker_max_instances=SwiftCompile=1\n'
                             # A module with many warnings can exceed Bazel's 1 MB output cap,
                             # which hides its compile errors from the log.
