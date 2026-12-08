@@ -33,7 +33,7 @@ jobs:
           SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
           xcrun --sdk iphoneos clang -arch arm64 -isysroot "$SDK" \
             -miphoneos-version-min=15.0 -fobjc-arc -dynamiclib \
-            -framework Foundation -framework UIKit \
+            -framework Foundation -framework UIKit -framework CoreGraphics \
             -Wl,-install_name,@rpath/RuslanGram.dylib \
             dylib-lab/RuslanGram.m dylib-lab/RGLabPreferences.m -o dist/RuslanGram.dylib
           file dist/RuslanGram.dylib
