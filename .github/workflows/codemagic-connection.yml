@@ -48,3 +48,42 @@ jobs:
           if not records:
               print("No builds returned")
           PY
+
+      - name: Start corrected RuslanGram 13.5 IPA once
+        if: github.event_name == 'push' && github.event.head_commit.message == 'Trigger RuslanGram 13.5 fixed build 8' && github.run_attempt == 1
+        env:
+          CODEMAGIC_API_TOKEN: ${{ secrets.CODEMAGIC_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, re, sys, urllib.request, urllib.error
+          token = os.environ.get("CODEMAGIC_API_TOKEN", "")
+          if not token:
+              sys.exit("CODEMAGIC_API_TOKEN is missing")
+          headers = {"x-auth-token": token, "Accept": "application/json", "Content-Type": "application/json"}
+          def request(path, payload=None):
+              req = urllib.request.Request("https://api.codemagic.io" + path, headers=headers, data=None if payload is None else json.dumps(payload).encode())
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as response:
+                      return json.load(response)
+              except urllib.error.HTTPError as error:
+                  sys.exit("Codemagic API HTTP " + str(error.code))
+          matches = [a for a in request("/apps").get("applications", []) if a.get("appName") == "AyuGram-iOS"]
+          if len(matches) != 1:
+              sys.exit("Expected exactly one AyuGram-iOS application")
+          app_id = matches[0].get("_id", "")
+          if not re.fullmatch(r"[a-fA-F0-9]{24}", app_id):
+              sys.exit("Invalid application ID")
+          data = request("/builds?appId=" + app_id)
+          records = data if isinstance(data, list) else data.get("builds", [])
+          terminal = {"finished", "failed", "canceled", "cancelled", "success", "successful", "timeout", "timedout", "skipped"}
+          for record in records:
+              if record.get("branch") == "standard" and record.get("workflowId") == "ruslangram-13-5" and str(record.get("status", "")).lower() not in terminal:
+                  print("Existing active main build; skipping duplicate: " + str(record.get("_id", record.get("id", ""))))
+                  sys.exit(0)
+          result = request("/builds", {"appId": app_id, "workflowId": "ruslangram-13-5", "branch": "standard"})
+          build_id = result.get("buildId") or result.get("_id") or result.get("id")
+          if not build_id:
+              sys.exit("Codemagic response did not contain a build ID")
+          print("CODEMAGIC_STARTED " + str(build_id))
+          PY
