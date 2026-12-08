@@ -2,35 +2,58 @@
 #import <os/log.h>
 
 static NSString *const RGSettingKey = @"RuslanGramLab.demoEnabled";
-static NSInteger const RGButtonTag = 0x52474C42;
-
-static UIWindow *RGActiveWindow(void) {
-    UIApplication *app = UIApplication.sharedApplication;
-    if (app.applicationState != UIApplicationStateActive) return nil;
-    for (UIScene *scene in app.connectedScenes) {
-        if (![scene isKindOfClass:UIWindowScene.class] ||
-            scene.activationState != UISceneActivationStateForegroundActive) continue;
-        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
-            if (window.isKeyWindow && window.rootViewController) return window;
-        }
-    }
-    return nil;
-}
 
 static BOOL RGEnabled(void) {
     return [NSUserDefaults.standardUserDefaults boolForKey:RGSettingKey];
 }
 
-static void RGRefreshButton(UIButton *button) {
-    [button setTitle:RGEnabled() ? @"LAB ON" : @"LAB" forState:UIControlStateNormal];
-    button.backgroundColor = RGEnabled() ? UIColor.systemGreenColor : UIColor.systemBlueColor;
+// An independent non-key window avoids Telegram's custom window hit testing.
+// Only our own controls accept touches; everything else passes through.
+@interface RGLabWindow : UIWindow
+@property(nonatomic, weak) UIButton *labButton;
+@property(nonatomic, weak) UIView *panel;
+@end
+
+@implementation RGLabWindow
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    if (self.hidden || !self.userInteractionEnabled || self.alpha < 0.01) return nil;
+    UIView *panel = self.panel;
+    if (panel && !panel.hidden && panel.alpha >= 0.01) {
+        CGPoint local = [panel convertPoint:point fromView:self];
+        UIView *hit = [panel hitTest:local withEvent:event];
+        if (hit) return hit;
+    }
+    UIButton *button = self.labButton;
+    if (button && !button.hidden && button.alpha >= 0.01) {
+        CGPoint local = [button convertPoint:point fromView:self];
+        return [button hitTest:local withEvent:event];
+    }
+    return nil;
 }
+@end
 
 @interface RGLabController : NSObject
+@property(nonatomic, strong) RGLabWindow *overlay;
+@property(nonatomic, strong) UIButton *button;
+@property(nonatomic, strong) UIView *panel;
+@property(nonatomic, strong) UILabel *status;
+@property(nonatomic, strong) UIButton *toggle;
 + (instancetype)shared;
 - (void)installMenu;
 - (void)openMenu:(UIButton *)sender;
+- (void)toggleDemo:(UIButton *)sender;
+- (void)closeMenu:(UIButton *)sender;
+- (void)refresh;
 @end
+
+static UIButton *RGActionButton(NSString *title, UIColor *color) {
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    [button setTitle:title forState:UIControlStateNormal];
+    [button setTitleColor:color forState:UIControlStateNormal];
+    button.titleLabel.font = [UIFont boldSystemFontOfSize:15.0];
+    [button.heightAnchor constraintGreaterThanOrEqualToConstant:44.0].active = YES;
+    return button;
+}
 
 @implementation RGLabController
 + (instancetype)shared {
@@ -40,49 +63,113 @@ static void RGRefreshButton(UIButton *button) {
     return instance;
 }
 
+- (void)refresh {
+    BOOL enabled = RGEnabled();
+    [self.button setTitle:enabled ? @"LAB ON" : @"LAB" forState:UIControlStateNormal];
+    self.button.backgroundColor = enabled ? UIColor.systemGreenColor : UIColor.systemBlueColor;
+    self.status.text = enabled ? @"Demo: ON. Setting stored locally." : @"Demo: OFF. Toggle to test the dylib.";
+    [self.toggle setTitle:enabled ? @"Disable demo" : @"Enable demo" forState:UIControlStateNormal];
+}
+
 - (void)installMenu {
-    UIWindow *window = RGActiveWindow();
-    if (!window) return;
-    UIView *existing = [window viewWithTag:RGButtonTag];
-    if ([existing isKindOfClass:UIButton.class]) {
-        [window bringSubviewToFront:existing];
+    UIApplication *app = UIApplication.sharedApplication;
+    if (app.applicationState != UIApplicationStateActive) return;
+    UIWindowScene *activeScene = nil;
+    for (UIScene *scene in app.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class] ||
+            scene.activationState != UISceneActivationStateForegroundActive) continue;
+        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+            if (window.isKeyWindow && window.rootViewController &&
+                ![window isKindOfClass:RGLabWindow.class]) {
+                activeScene = (UIWindowScene *)scene;
+                break;
+            }
+        }
+        if (activeScene) break;
+    }
+    if (!activeScene) return;
+    if (self.overlay && self.overlay.windowScene == activeScene) {
+        self.overlay.hidden = NO;
+        [self refresh];
         return;
     }
+    self.overlay.hidden = YES;
+    self.overlay = [[RGLabWindow alloc] initWithWindowScene:activeScene];
+    self.overlay.windowLevel = UIWindowLevelNormal + 1.0;
+    self.overlay.backgroundColor = UIColor.clearColor;
+    UIViewController *root = [UIViewController new];
+    root.view.backgroundColor = UIColor.clearColor;
+    self.overlay.rootViewController = root;
+    UIView *view = root.view;
     UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
-    button.tag = RGButtonTag;
+    self.button = button;
+    self.overlay.labButton = button;
     button.translatesAutoresizingMaskIntoConstraints = NO;
-    button.layer.cornerRadius = 16.0;
-    button.titleLabel.font = [UIFont boldSystemFontOfSize:12.0];
+    button.layer.cornerRadius = 22.0;
+    button.titleLabel.font = [UIFont boldSystemFontOfSize:13.0];
     [button setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
     button.accessibilityLabel = @"RuslanGram Lab settings";
-    RGRefreshButton(button);
     [button addTarget:self action:@selector(openMenu:) forControlEvents:UIControlEventTouchUpInside];
-    [window addSubview:button];
+    [view addSubview:button];
+
+    UIView *panel = [UIView new];
+    self.panel = panel;
+    self.overlay.panel = panel;
+    panel.translatesAutoresizingMaskIntoConstraints = NO;
+    panel.backgroundColor = UIColor.secondarySystemBackgroundColor;
+    panel.layer.cornerRadius = 16.0;
+    panel.hidden = YES;
+    [view addSubview:panel];
+
+    UILabel *title = [UILabel new];
+    title.text = @"RUSGRAM LAB";
+    title.font = [UIFont boldSystemFontOfSize:18.0];
+    title.textColor = UIColor.labelColor;
+    title.textAlignment = NSTextAlignmentCenter;
+    UILabel *status = [UILabel new];
+    self.status = status;
+    status.font = [UIFont systemFontOfSize:14.0];
+    status.textColor = UIColor.secondaryLabelColor;
+    status.numberOfLines = 0;
+    status.textAlignment = NSTextAlignmentCenter;
+    self.toggle = RGActionButton(@"Enable demo", UIColor.systemBlueColor);
+    [self.toggle addTarget:self action:@selector(toggleDemo:) forControlEvents:UIControlEventTouchUpInside];
+    UIButton *close = RGActionButton(@"Close", UIColor.secondaryLabelColor);
+    [close addTarget:self action:@selector(closeMenu:) forControlEvents:UIControlEventTouchUpInside];
+    UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[title, status, self.toggle, close]];
+    stack.axis = UILayoutConstraintAxisVertical;
+    stack.spacing = 8.0;
+    stack.translatesAutoresizingMaskIntoConstraints = NO;
+    [panel addSubview:stack];
     [NSLayoutConstraint activateConstraints:@[
-        [button.trailingAnchor constraintEqualToAnchor:window.safeAreaLayoutGuide.trailingAnchor constant:-12.0],
-        [button.topAnchor constraintEqualToAnchor:window.safeAreaLayoutGuide.topAnchor constant:56.0],
-        [button.widthAnchor constraintEqualToConstant:72.0],
-        [button.heightAnchor constraintEqualToConstant:32.0]
+        [button.trailingAnchor constraintEqualToAnchor:view.safeAreaLayoutGuide.trailingAnchor constant:-12.0],
+        [button.topAnchor constraintEqualToAnchor:view.safeAreaLayoutGuide.topAnchor constant:56.0],
+        [button.widthAnchor constraintEqualToConstant:84.0],
+        [button.heightAnchor constraintEqualToConstant:44.0],
+        [panel.trailingAnchor constraintEqualToAnchor:button.trailingAnchor],
+        [panel.topAnchor constraintEqualToAnchor:button.bottomAnchor constant:8.0],
+        [panel.widthAnchor constraintEqualToConstant:240.0],
+        [stack.leadingAnchor constraintEqualToAnchor:panel.leadingAnchor constant:12.0],
+        [stack.trailingAnchor constraintEqualToAnchor:panel.trailingAnchor constant:-12.0],
+        [stack.topAnchor constraintEqualToAnchor:panel.topAnchor constant:12.0],
+        [stack.bottomAnchor constraintEqualToAnchor:panel.bottomAnchor constant:-12.0]
     ]];
+    [self refresh];
+    // Do not call makeKeyAndVisible: Telegram retains keyboard and focus.
+    self.overlay.hidden = NO;
 }
 
 - (void)openMenu:(UIButton *)sender {
-    UIWindow *window = sender.window;
-    UIViewController *vc = window.rootViewController;
-    if (!vc || !vc.viewIfLoaded.window) return;
-    while (vc.presentedViewController) vc = vc.presentedViewController;
-    if ([vc isKindOfClass:UIAlertController.class] || vc.isBeingDismissed) return;
-    BOOL enabled = RGEnabled();
-    UIAlertController *menu = [UIAlertController alertControllerWithTitle:@"RUSGRAM LAB"
-        message:enabled ? @"Demo: ON. Setting stored locally." : @"Demo: OFF. Toggle to test the dylib."
-        preferredStyle:UIAlertControllerStyleAlert];
-    [menu addAction:[UIAlertAction actionWithTitle:enabled ? @"Disable demo" : @"Enable demo"
-        style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
-            [NSUserDefaults.standardUserDefaults setBool:!enabled forKey:RGSettingKey];
-            RGRefreshButton(sender);
-        }]];
-    [menu addAction:[UIAlertAction actionWithTitle:@"Close" style:UIAlertActionStyleCancel handler:nil]];
-    [vc presentViewController:menu animated:YES completion:nil];
+    self.panel.hidden = !self.panel.hidden;
+    [self refresh];
+    os_log(OS_LOG_DEFAULT, "RuslanGram Lab: button tapped");
+}
+- (void)toggleDemo:(UIButton *)sender {
+    [NSUserDefaults.standardUserDefaults setBool:!RGEnabled() forKey:RGSettingKey];
+    [self refresh];
+}
+- (void)closeMenu:(UIButton *)sender {
+    self.panel.hidden = YES;
 }
 @end
 
@@ -93,7 +180,7 @@ static void RGScheduleMenu(void) {
 
 __attribute__((constructor))
 static void RGInitialize(void) {
-    os_log(OS_LOG_DEFAULT, "RuslanGram dylib: Lab menu loaded");
+    os_log(OS_LOG_DEFAULT, "RuslanGram dylib: Lab overlay loaded");
     dispatch_async(dispatch_get_main_queue(), ^{
         [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification
             object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
@@ -101,7 +188,7 @@ static void RGInitialize(void) {
             }];
         [NSNotificationCenter.defaultCenter addObserverForName:UIWindowDidBecomeKeyNotification
             object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
-                RGScheduleMenu();
+                if (![note.object isKindOfClass:RGLabWindow.class]) RGScheduleMenu();
             }];
         RGScheduleMenu();
     });
