@@ -17,6 +17,15 @@ jobs:
         with:
           submodules: false
           persist-credentials: false
+      - name: Test local Lab preferences
+        run: |
+          set -euxo pipefail
+          mkdir -p "$RUNNER_TEMP/rg-tests"
+          xcrun --sdk macosx clang -fobjc-arc -Wall -Wextra -Werror \
+            -framework Foundation -I dylib-lab \
+            dylib-lab/RGLabPreferences.m dylib-lab/tests/PreferencesTests.m \
+            -o "$RUNNER_TEMP/rg-tests/preferences"
+          "$RUNNER_TEMP/rg-tests/preferences"
       - name: Compile iOS arm64 library
         run: |
           set -euxo pipefail
@@ -26,7 +35,7 @@ jobs:
             -miphoneos-version-min=15.0 -fobjc-arc -dynamiclib \
             -framework Foundation -framework UIKit \
             -Wl,-install_name,@rpath/RuslanGram.dylib \
-            dylib-lab/RuslanGram.m -o dist/RuslanGram.dylib
+            dylib-lab/RuslanGram.m dylib-lab/RGLabPreferences.m -o dist/RuslanGram.dylib
           file dist/RuslanGram.dylib
           xcrun otool -hv dist/RuslanGram.dylib
           xcrun otool -L dist/RuslanGram.dylib
