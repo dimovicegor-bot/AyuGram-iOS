@@ -455,7 +455,7 @@ private func ayuMarketOpenAuthor(context: AccountContext, plugin: AyuGramMarketP
     }
     let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(plugin.authorId))
     let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue).startStandalone(next: { peer in
-        Task { @MainActor in
+        let _ = Task<Void, Never> { @MainActor in
             if let peer, let profile = await context.sharedContext.makePeerInfoController(context: context, updatedPresentationData: nil, peer: peer, mode: .generic, avatarInitiallyExpanded: false, fromChat: false, requestsContext: nil) {
                 (context.sharedContext.mainWindow?.viewController as? NavigationController)?.pushViewController(profile)
             } else if !plugin.authorUsername.isEmpty {
