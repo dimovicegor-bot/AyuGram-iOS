@@ -43,7 +43,8 @@ private var profileGiftsDebugDidChangeOnFling = false
 public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScreen {
     // A standalone peer profile has no Settings-tab account switcher.
     public func tabBarItemContextActionRawUIView(sourceView: UIView, gesture: ContextGesture?) {
-        self.context.sharedContext.accountSettingsController?.tabBarItemContextActionRawUIView(sourceView: sourceView, gesture: gesture)
+        guard let root = self.context.sharedContext.mainWindow?.viewController as? TelegramRootControllerInterface, let settings = root.accountSettingsController, (settings as AnyObject) !== self else { return }
+        settings.tabBarItemContextActionRawUIView(sourceView: sourceView, gesture: gesture)
     }
     private let context: AccountContext
     public let peerId: EnginePeer.Id
