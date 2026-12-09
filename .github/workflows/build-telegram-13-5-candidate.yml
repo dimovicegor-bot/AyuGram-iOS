@@ -29,7 +29,7 @@ jobs:
         with:
           # Run from standard: Standard builds standard and Custom builds custom. Run from another
           # branch: Standard builds it and Custom builds <branch>-custom.
-          ref: 3c3d56a180faab3db6b46a20842087744c083ec4
+          ref: d6442aa7b10f31e7b1b3b0de2444481920f071ad
           submodules: recursive
           fetch-depth: 1
           persist-credentials: false
