@@ -190,15 +190,19 @@ func settingsTabItemSignal(context: AccountContext, accountsAndPeers: Signal<((A
 final class SettingsTabContextReferenceContentSource: ContextReferenceContentSource {
     let keepInPlace: Bool = true
 
-    private let sourceView: ContextExtractedContentContainingView
+    private let sourceView: UIView
 
     init(sourceView: ContextExtractedContentContainingView) {
-        self.sourceView = sourceView
+        self.sourceView = sourceView.contentView
+    }
+
+    init(rawSourceView: UIView) {
+        self.sourceView = rawSourceView
     }
 
     func transitionInfo() -> ContextControllerReferenceViewInfo? {
         return ContextControllerReferenceViewInfo(
-            referenceView: self.sourceView.contentView,
+            referenceView: self.sourceView,
             contentAreaInScreenSpace: mainWindowScreenBounds,
             actionsPosition: .top
         )
