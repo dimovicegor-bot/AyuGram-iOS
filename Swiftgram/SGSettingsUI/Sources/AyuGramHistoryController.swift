@@ -76,6 +76,19 @@ private func historyDayTitle(_ timestamp: Int32, locale: String) -> String {
     return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)))
 }
 
+private func ayuGramHistoryOpenAuthor(context: AccountContext, controller: ViewController, id: Int64) {
+    let signal = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: PeerId(id))) |> deliverOnMainQueue
+    let _ = signal.startStandalone(next: { [weak controller] (peer: EnginePeer?) -> Void in
+        guard let peer else { return }
+        let _ = Task<Void, Never> { @MainActor [weak controller] in
+            guard let controller else { return }
+            context.sharedContext.pushPeerInfoController(context: context, peer: peer, source: controller, push: { [weak controller] profile in
+                (controller?.navigationController as? NavigationController)?.pushViewController(profile)
+            })
+        }
+    })
+}
+
 public func ayuGramHistoryController(context: AccountContext, messageId: MessageId? = nil, deletedIn: EnginePeer.Id? = nil, chat: EnginePeer.Id? = nil) -> ViewController {
     let records = Promise<[AyuGramHistoryEntry]>()
     let policy = Promise<(AyuGramHistoryPolicy, [EnginePeer])>()
@@ -267,13 +280,7 @@ public func ayuGramHistoryController(context: AccountContext, messageId: Message
             ])
             controller.present(sheet, in: .window(.root))
         case let .author(id):
-            let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: PeerId(id))) |> deliverOnMainQueue).startStandalone(next: { peer in
-                Task { @MainActor [weak controller] in
-                    if let peer, let profile = await context.sharedContext.makePeerInfoController(context: context, updatedPresentationData: nil, peer: peer, mode: .generic, avatarInitiallyExpanded: false, fromChat: false, requestsContext: nil) {
-                        (controller?.navigationController as? NavigationController)?.pushViewController(profile)
-                    }
-                }
-            })
+            ayuGramHistoryOpenAuthor(context: context, controller: controller, id: id)
         case let .chat(peer, id):
             context.sharedContext.navigateToChat(accountId: context.account.id, peerId: PeerId(peer), messageId: MessageId(peerId: PeerId(peer), namespace: Namespaces.Message.Cloud, id: id))
         case let .media(name, kind):
