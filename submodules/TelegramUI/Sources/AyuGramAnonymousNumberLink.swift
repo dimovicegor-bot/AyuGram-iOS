@@ -61,8 +61,11 @@ func ayuGramOpenAnonymousNumber(context: AccountContext, number: String, present
         }
         let locale = presentationData.strings.baseLanguageCode
         let openProfile: (EnginePeer) -> Void = { peer in
-            if let controller = context.sharedContext.makePeerInfoController(context: context, updatedPresentationData: nil, peer: peer, mode: .generic, avatarInitiallyExpanded: false, fromChat: false, requestsContext: nil) {
-                navigationController?.pushViewController(controller)
+            let _ = Task<Void, Never> { @MainActor [weak navigationController] in
+                guard let navigationController else { return }
+                context.sharedContext.pushPeerInfoController(context: context, peer: peer, push: { [weak navigationController] controller in
+                    navigationController?.pushViewController(controller)
+                })
             }
         }
         let sheet = ActionSheetController(presentationData: presentationData)
