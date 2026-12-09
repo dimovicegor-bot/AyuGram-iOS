@@ -41,6 +41,10 @@ private var profileGiftsDebugDidChangeOnFling = false
 #endif
 
 public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScreen {
+    // A standalone peer profile has no Settings-tab account switcher.
+    public func tabBarItemContextActionRawUIView(sourceView: UIView, gesture: ContextGesture?) {
+        self.context.sharedContext.accountSettingsController?.tabBarItemContextActionRawUIView(sourceView: sourceView, gesture: gesture)
+    }
     private let context: AccountContext
     public let peerId: EnginePeer.Id
     public let chatLocation: ChatLocation
