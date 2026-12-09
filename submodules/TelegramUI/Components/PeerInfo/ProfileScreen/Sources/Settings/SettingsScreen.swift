@@ -383,6 +383,10 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
 
     /// Today's account switcher: Add Account, this account, then the others (a tap switches).
     override public func tabBarItemContextAction(sourceView: ContextExtractedContentContainingView, gesture: ContextGesture) {
+        self.tabBarItemContextActionRawUIView(sourceView: sourceView.contentView, gesture: gesture)
+    }
+
+    public func tabBarItemContextActionRawUIView(sourceView: UIView, gesture: ContextGesture?) {
         guard let (maybePrimary, other) = self.accountsAndPeersValue, let primary = maybePrimary else {
             return
         }
@@ -409,7 +413,7 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
                 f(.dismissWithoutContent)
             }), true))
         }
-        let controller = makeContextController(presentationData: presentationData, source: .reference(SettingsTabContextReferenceContentSource(sourceView: sourceView)), items: .single(ContextController.Items(content: .list(items))), recognizer: nil, gesture: gesture)
+        let controller = makeContextController(presentationData: presentationData, source: .reference(SettingsTabContextReferenceContentSource(rawSourceView: sourceView)), items: .single(ContextController.Items(content: .list(items))), recognizer: nil, gesture: gesture)
         self.context.sharedContext.mainWindow?.presentInGlobalOverlay(controller)
     }
 
